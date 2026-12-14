@@ -62,8 +62,9 @@ jobs:
         cd latest
         ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platform-tools" > /dev/null 2>&1 || true
         ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-36" > /dev/null 2>&1 || true
+        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-36.1" > /dev/null 2>&1 || true
         ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-37" > /dev/null 2>&1 || true
-        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "build-tools;35.0.0" > /dev/null 2>&1 || true
+        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "build-tools;36.0.0" > /dev/null 2>&1 || true
         yes | ./bin/sdkmanager --sdk_root=$HOME/android-sdk --licenses > /dev/null 2>&1 || true
         echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
         echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
@@ -72,7 +73,7 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Signed Release APK
-      run: ./gradlew assembleRelease
+      run: ./gradlew assembleRelease --refresh-dependencies --stacktrace
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4

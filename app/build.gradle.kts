@@ -5,10 +5,14 @@ import com.android.build.api.instrumentation.FramesComputationMode
 import com.android.build.api.instrumentation.InstrumentationParameters
 import com.android.build.api.instrumentation.InstrumentationScope
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.artifacts.transform.CacheableTransform
 import org.gradle.api.artifacts.transform.InputArtifact
 import org.gradle.api.artifacts.transform.TransformAction
 import org.gradle.api.artifacts.transform.TransformOutputs
 import org.gradle.api.artifacts.transform.TransformParameters
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.Label
 import org.objectweb.asm.MethodVisitor
@@ -93,23 +97,33 @@ abstract class AndroidAutoProviderGuardFactory :
 
 // NewPipeExtractor ships its own Utils class, which clashes with the patched copy in
 // src/main/java (that copy keeps URL encoding working below API 33). Strip the library's one.
+@CacheableTransform
 abstract class StripNewPipeUtils : TransformAction<TransformParameters.None> {
+  @get:PathSensitive(PathSensitivity.NAME_ONLY)
   @get:InputArtifact
   abstract val inputArtifact: Provider<FileSystemLocation>
 
   override fun transform(outputs: TransformOutputs) {
     val input = inputArtifact.get().asFile
+    if (!input.isFile) {
+      if (input.isDirectory) {
+        outputs.dir(input)
+      }
+      return
+    }
     val duplicate = Regex("org/schabi/newpipe/extractor/utils/Utils(\\$.*)?\\.class")
     ZipFile(input).use { jar ->
       val entries = jar.entries().toList()
       if (entries.none { duplicate.matches(it.name) }) {
-        outputs.file(inputArtifact)
+        outputs.file(input)
         return
       }
       ZipOutputStream(outputs.file("stripped-${input.name}").outputStream()).use { out ->
         entries.filterNot { duplicate.matches(it.name) }.forEach { entry ->
           out.putNextEntry(ZipEntry(entry.name))
-          jar.getInputStream(entry).use { it.copyTo(out) }
+          if (!entry.isDirectory) {
+            jar.getInputStream(entry).use { it.copyTo(out) }
+          }
           out.closeEntry()
         }
       }
@@ -118,14 +132,13 @@ abstract class StripNewPipeUtils : TransformAction<TransformParameters.None> {
 }
 
 val newPipeStripped = Attribute.of("newPipeStripped", Boolean::class.javaObjectType)
-val jarType = Attribute.of("artifactType", String::class.java)
 
 dependencies {
   attributesSchema { attribute(newPipeStripped) }
-  artifactTypes.maybeCreate("jar").attributes.attribute(newPipeStripped, false)
+  artifactTypes.maybeCreate(ArtifactTypeDefinition.JAR_TYPE).attributes.attribute(newPipeStripped, false)
   registerTransform(StripNewPipeUtils::class.java) {
-    from.attribute(newPipeStripped, false).attribute(jarType, "jar")
-    to.attribute(newPipeStripped, true).attribute(jarType, "jar")
+    from.attribute(newPipeStripped, false).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE)
+    to.attribute(newPipeStripped, true).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE)
   }
 }
 
