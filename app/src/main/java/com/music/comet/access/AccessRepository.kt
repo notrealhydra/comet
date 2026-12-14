@@ -27,8 +27,13 @@ class AccessRepository(private val db: FirebaseFirestore) {
         private const val COL_ADMINS = "admins"
 
         fun create(context: Context): AccessRepository {
-            val dbId = context.getString(R.string.firestore_database_id)
-            return AccessRepository(FirebaseFirestore.getInstance(dbId))
+            val dbId = context.getString(R.string.firestore_database_id).trim()
+            val firestore = if (dbId.isEmpty() || dbId == "(default)") {
+                FirebaseFirestore.getInstance()
+            } else {
+                FirebaseFirestore.getInstance(dbId)
+            }
+            return AccessRepository(firestore)
         }
     }
 

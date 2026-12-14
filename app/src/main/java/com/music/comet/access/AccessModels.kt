@@ -10,7 +10,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-const val PRIMARY_DEVELOPER_EMAIL = "srijangurungplaysdrum@gmail.com"
+const val PRIMARY_DEVELOPER_EMAIL = "teamkelp@proton.me"
 
 enum class AccessStatus(val wireValue: String) {
     PENDING("pending"),

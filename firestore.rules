@@ -49,7 +49,7 @@ service cloud.firestore {
     // Bootstrapped primary developer email (strictly checking email_verified == true) + explicit /admins/{uid} registry
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email == 'srijangurungplaysdrum@gmail.com' &&
+        (request.auth.token.email == 'teamkelp@proton.me' &&
          request.auth.token.email_verified == true) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
