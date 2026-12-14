@@ -1352,7 +1352,7 @@
     <string name="channel_switch_instructions">Switch with the avatar, then tap Use this channel</string>
     <string name="use_this_channel">Use this channel</string>
     <string name="sign_in_discord">Sign in to Discord</string>
-    <string name="widget_open_bitchord">Open Comet</string>
+    <string name="widget_open_comet">Open Comet</string>
     <string name="converting_to_audio">Converting to audio…</string>
     <string name="chinese">Chinese (Simplified)</string>
     <string name="grid_view">Grid</string>
