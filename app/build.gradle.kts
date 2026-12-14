@@ -86,7 +86,6 @@ abstract class AndroidAutoProviderGuardFactory :
 
 android {
   namespace = "com.music.comet"
-  archiveBaseName = "Comet"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
