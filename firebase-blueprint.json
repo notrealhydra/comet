@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "UserAccess": {
+      "title": "User Access Entitlement",
+      "description": "Tracks a signed-up user's developer-managed access status, optional expiration timestamp, duration label, user request message, and developer notes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown to the developer in the access console."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL."
+        },
+        "accessStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "revoked"],
+          "description": "Developer-controlled access status. Uninvited users always start as pending."
+        },
+        "accessExpiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional expiration timestamp for time-limited access. Absent means Lifetime access."
+        },
+        "accessGrantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when access was last granted or extended."
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Optional human-readable label for the granted pass (e.g., 7 Days, Lifetime)."
+        },
+        "paymentNote": {
+          "type": "string",
+          "description": "Optional message submitted by the user when requesting or renewing access."
+        },
+        "developerNote": {
+          "type": "string",
+          "description": "Optional note set exclusively by a developer admin."
+        },
+        "accessRequestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when the user last requested access or renewal."
+        },
+        "activeSessionId": {
+          "type": "string",
+          "description": "Unique session token of the currently active device login. Overwritten on new device login so previous devices auto-logout."
+        },
+        "boundDeviceId": {
+          "type": "string",
+          "description": "SHA-256 app-scoped device identifier of the currently active device."
+        },
+        "boundDeviceName": {
+          "type": "string",
+          "description": "Human-readable model name of the currently active device (e.g., Google Pixel 8)."
+        },
+        "deviceBoundAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the active device session started."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["userId", "email", "displayName", "accessStatus", "createdAt", "updatedAt"]
+    },
+    "PreApprovedInvite": {
+      "title": "Pre-Approved Email Invite",
+      "description": "Email-keyed pre-approval created by a developer so invited users unlock automatically upon sign-in with a configured time limit or lifetime pass.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase trimmed email matching the document ID."
+        },
+        "isLifetime": {
+          "type": "boolean",
+          "description": "True if this invite grants lifetime access with no expiration."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Duration in seconds starting from the user's first sign-in (used when isLifetime is false and fixedExpiresAt is absent)."
+        },
+        "fixedExpiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional explicit calendar expiration timestamp."
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Human-readable duration badge (e.g., 7 Days, 30 Days, Lifetime)."
+        },
+        "developerNote": {
+          "type": "string",
+          "description": "Optional welcome or developer note copied onto the user record upon redemption."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the developer who created this invite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created."
+        },
+        "consumedBy": {
+          "type": "string",
+          "description": "UID of the user who redeemed this invite."
+        },
+        "consumedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was redeemed."
+        }
+      },
+      "required": ["email", "isLifetime", "durationLabel", "createdBy", "createdAt"]
+    },
+    "PaywallConfig": {
+      "title": "Developer Access Configuration",
+      "description": "Global developer access gate settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "paywallEnabled": {
+          "type": "boolean",
+          "description": "When true, non-admin users must have active approved access to use Comet."
+        },
+        "priceLabel": {
+          "type": "string",
+          "description": "Internal label field retained for schema compatibility."
+        },
+        "headline": {
+          "type": "string",
+          "description": "Headline shown on the developer access screen."
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Instructions shown to users awaiting approval or renewal."
+        },
+        "contactInfo": {
+          "type": "string",
+          "description": "Developer contact details."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Admin UID who last updated the access configuration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last configuration update."
+        }
+      },
+      "required": ["paywallEnabled", "priceLabel", "headline", "instructions", "contactInfo", "updatedBy", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "Admin Role Assignment",
+      "description": "Explicit database-backed developer admin grant document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the granted developer admin."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name of the co-developer."
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the administrator who granted the role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/user_access/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccess"
+      },
+      "description": "Per-user access entitlement and active single-device session records."
+    },
+    "/preapproved_invites/{inviteEmail}": {
+      "schema": {
+        "$ref": "#/entities/PreApprovedInvite"
+      },
+      "description": "Pre-approved email invites redeemable automatically upon matching user sign-in."
+    },
+    "/app_config/{configId}": {
+      "schema": {
+        "$ref": "#/entities/PaywallConfig"
+      },
+      "description": "Global access gate configuration stored at /app_config/paywall."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRole"
+      },
+      "description": "Explicit developer/admin role documents keyed by user UID."
+    }
+  }
+}

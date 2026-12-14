@@ -1,0 +1,5 @@
+{
+    global:
+        Java_io_github_sshcomet_comet_playback_audio_bitperfect_*;
+    local: *;
+};

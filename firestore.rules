@@ -1,0 +1,290 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDeviceId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(emailId) {
+      return emailId is string &&
+             emailId.size() >= 3 &&
+             emailId.size() <= 320 &&
+             emailId == emailId.lower() &&
+             emailId.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function normalizedAuthEmail() {
+      return isSignedIn() && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Bootstrapped primary developer email (strictly checking email_verified == true) + explicit /admins/{uid} registry
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'srijangurungplaysdrum@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserAccess(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 320 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.accessStatus in ['pending', 'approved', 'revoked'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('paymentNote' in data) || (data.paymentNote is string && data.paymentNote.size() <= 300)) &&
+             (!('developerNote' in data) || (data.developerNote is string && data.developerNote.size() <= 300)) &&
+             (!('accessRequestedAt' in data) || (data.accessRequestedAt is timestamp && data.accessRequestedAt <= request.time)) &&
+             (!('accessGrantedAt' in data) || (data.accessGrantedAt is timestamp && data.accessGrantedAt <= request.time)) &&
+             (!('accessExpiresAt' in data) || data.accessExpiresAt is timestamp) &&
+             (!('durationLabel' in data) || (data.durationLabel is string && data.durationLabel.size() <= 60)) &&
+             (!('activeSessionId' in data) || isValidDeviceId(data.activeSessionId)) &&
+             (!('boundDeviceId' in data) || isValidDeviceId(data.boundDeviceId)) &&
+             (!('boundDeviceName' in data) || (data.boundDeviceName is string && data.boundDeviceName.size() >= 1 && data.boundDeviceName.size() <= 80)) &&
+             (!('deviceBoundAt' in data) || (data.deviceBoundAt is timestamp && data.deviceBoundAt <= request.time));
+    }
+
+    function isValidPreApprovedInvite(data, inviteEmail) {
+      return isValidEmailDocId(inviteEmail) &&
+             data.email is string && data.email == inviteEmail &&
+             data.isLifetime is bool &&
+             data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 60 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 60 && data.durationSeconds <= 315360000)) &&
+             (!('fixedExpiresAt' in data) || data.fixedExpiresAt is timestamp) &&
+             (data.isLifetime || ('durationSeconds' in data) || ('fixedExpiresAt' in data)) &&
+             (!('developerNote' in data) || (data.developerNote is string && data.developerNote.size() <= 300)) &&
+             (!('consumedBy' in data) || (data.consumedBy is string && data.consumedBy.size() >= 1 && data.consumedBy.size() <= 128)) &&
+             (!('consumedAt' in data) || (data.consumedAt is timestamp && data.consumedAt <= request.time));
+    }
+
+    function hasActiveInviteForAuthEmail() {
+      return normalizedAuthEmail().size() >= 3 &&
+             exists(/databases/$(database)/documents/preapproved_invites/$(normalizedAuthEmail())) &&
+             !('consumedBy' in get(/databases/$(database)/documents/preapproved_invites/$(normalizedAuthEmail())).data);
+    }
+
+    function matchesActiveInvite(data) {
+      let invite = get(/databases/$(database)/documents/preapproved_invites/$(normalizedAuthEmail())).data;
+      return hasActiveInviteForAuthEmail() &&
+             data.accessStatus == 'approved' &&
+             ('accessGrantedAt' in data) &&
+             (
+               (!('developerNote' in data) && !('developerNote' in invite)) ||
+               ('developerNote' in data && 'developerNote' in invite && data.developerNote == invite.developerNote)
+             ) &&
+             (
+               (invite.isLifetime == true && !('accessExpiresAt' in data)) ||
+               (invite.isLifetime == false && ('fixedExpiresAt' in invite) &&
+                ('accessExpiresAt' in data) && data.accessExpiresAt == invite.fixedExpiresAt) ||
+               (invite.isLifetime == false && !('fixedExpiresAt' in invite) && ('durationSeconds' in invite) &&
+                ('accessExpiresAt' in data) &&
+                data.accessExpiresAt > request.time &&
+                data.accessExpiresAt <= request.time + duration.value(invite.durationSeconds + 60, 's'))
+             );
+    }
+
+    function isValidPaywallConfig(data) {
+      return data.paywallEnabled is bool &&
+             data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 60 &&
+             data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 120 &&
+             data.instructions is string && data.instructions.size() >= 1 && data.instructions.size() <= 600 &&
+             data.contactInfo is string && data.contactInfo.size() >= 1 && data.contactInfo.size() <= 200 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminRole(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 320 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // ---- Per-User Timed Access Entitlements & Active Single-Device Session ----
+    match /user_access/{userId} {
+      // Strict PII isolation: users can only read their own record; admins can read/list all users
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      // Create: standard users start as 'pending' unless redeeming a valid unconsumed pre-approved invite
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserAccess(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'accessStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'photoUrl', 'accessStatus',
+                         'accessExpiresAt', 'accessGrantedAt', 'durationLabel',
+                         'paymentNote', 'developerNote', 'accessRequestedAt',
+                         'activeSessionId', 'boundDeviceId', 'boundDeviceName', 'deviceBoundAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       (
+                         (isOwner(userId) &&
+                          incoming().accessStatus == 'pending' &&
+                          !('developerNote' in incoming()) &&
+                          !('accessExpiresAt' in incoming()) &&
+                          !('accessGrantedAt' in incoming()) &&
+                          !('durationLabel' in incoming())) ||
+                         (isOwner(userId) && matchesActiveInvite(incoming())) ||
+                         isAdmin()
+                       );
+
+      // Update: validation helper wraps entire logic; strict action-based field allowlists
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserAccess(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'photoUrl', 'accessStatus',
+                         'accessExpiresAt', 'accessGrantedAt', 'durationLabel',
+                         'paymentNote', 'developerNote', 'accessRequestedAt',
+                         'activeSessionId', 'boundDeviceId', 'boundDeviceName', 'deviceBoundAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       (
+                         // Action 1: Developer grants/extends/revokes access or updates notes/session
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'accessStatus', 'accessExpiresAt', 'accessGrantedAt', 'durationLabel',
+                            'developerNote', 'displayName', 'email', 'photoUrl',
+                            'activeSessionId', 'boundDeviceId', 'boundDeviceName', 'deviceBoundAt',
+                            'updatedAt'
+                          ])) ||
+                         // Action 2: Owner updates profile, submits request, or claims new active device session (NEVER status/expiry/notes)
+                         (isOwner(userId) &&
+                          incoming().accessStatus == existing().accessStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'email', 'photoUrl', 'paymentNote', 'accessRequestedAt',
+                            'activeSessionId', 'boundDeviceId', 'boundDeviceName', 'deviceBoundAt',
+                            'updatedAt'
+                          ])) ||
+                         // Action 3: Pending owner redeems a valid unconsumed pre-approved invite (and claims active session)
+                         (isOwner(userId) &&
+                          existing().accessStatus == 'pending' &&
+                          matchesActiveInvite(incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'accessStatus', 'accessExpiresAt', 'accessGrantedAt', 'durationLabel',
+                            'developerNote', 'displayName', 'email', 'photoUrl',
+                            'activeSessionId', 'boundDeviceId', 'boundDeviceName', 'deviceBoundAt',
+                            'updatedAt'
+                          ]))
+                       );
+
+      // Only admins can delete a user access record
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    // ---- Pre-Approved Email Invites ----
+    match /preapproved_invites/{inviteEmail} {
+      // Only admins or the matching signed-in user can view their invite
+      allow get: if isAdmin() || (isSignedIn() && normalizedAuthEmail() == inviteEmail);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidPreApprovedInvite(incoming(), inviteEmail) &&
+                       incoming().keys().hasAll(['email', 'isLifetime', 'durationLabel', 'createdBy', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'email', 'isLifetime', 'durationSeconds', 'fixedExpiresAt',
+                         'durationLabel', 'developerNote', 'createdBy', 'createdAt'
+                       ]) &&
+                       incoming().createdBy == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidPreApprovedInvite(incoming(), inviteEmail) &&
+                       incoming().email == existing().email &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly([
+                         'email', 'isLifetime', 'durationSeconds', 'fixedExpiresAt',
+                         'durationLabel', 'developerNote', 'createdBy', 'createdAt',
+                         'consumedBy', 'consumedAt'
+                       ]) &&
+                       (
+                         isAdmin() ||
+                         (normalizedAuthEmail() == inviteEmail &&
+                          !('consumedBy' in existing()) &&
+                          incoming().consumedBy == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['consumedBy', 'consumedAt']))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---- Global Developer Access Config ----
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'paywall';
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       configId == 'paywall' &&
+                       isValidPaywallConfig(incoming()) &&
+                       incoming().keys().hasAll(['paywallEnabled', 'priceLabel', 'headline', 'instructions', 'contactInfo', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['paywallEnabled', 'priceLabel', 'headline', 'instructions', 'contactInfo', 'updatedBy', 'updatedAt']) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       configId == 'paywall' &&
+                       isValidPaywallConfig(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['paywallEnabled', 'priceLabel', 'headline', 'instructions', 'contactInfo', 'updatedBy', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if false;
+    }
+
+    // ---- Developer Admin Registry ----
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isValidAdminRole(incoming()) &&
+                       incoming().keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'grantedBy', 'createdAt']) &&
+                       incoming().grantedBy == request.auth.uid &&
+                       isAdmin();
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() && isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+  }
+}

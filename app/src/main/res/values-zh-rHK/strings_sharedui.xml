@@ -1,0 +1,120 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources><string name="analysis_complete">已分析</string>
+    <string name="analysis_in_progress">正在分析…</string>
+    <string name="analysis_refining">已分析，正在最佳化…</string>
+    <string name="audio_output">Audio output</string>
+    <string name="audio_output_playing">Playing here</string>
+    <string name="automix_analysis_status">自動混音 · 當前歌曲：%1$s · 下一首：%2$s</string>
+    <string name="automix_not_supported_video">影片類歌曲不支援 Automix</string>
+    <string name="automix_stopped_in_party">Automix：一起聽期間已停止</string>
+    <string name="autoplay">AutoPlay</string>
+    <string name="autoplay_empty_description">相似音樂將繼續播放</string>
+    <string name="autoplay_off">AutoPlay 已關閉</string>
+    <string name="autoplay_on">AutoPlay 已開啟</string>
+    <string name="autoplay_queue_description">相似音樂，已選定接下來播放</string>
+    <string name="bit_depth">%1$d 位</string>
+    <string name="cast">Cast</string>
+    <string name="cast_casting">Casting</string>
+    <string name="cast_connecting">Connecting…</string>
+    <string name="cast_row_subtitle">Chromecast and Google Cast speakers</string>
+    <string name="channel_count">%1$d 聲道</string>
+    <string name="choose_lyrics_provider">選擇歌詞來源</string>
+    <string name="close_lyrics">關閉歌詞</string>
+    <string name="data_saver">Data-Saver</string>
+    <string name="decrease_lyrics_offset">Decrease lyrics offset</string>
+    <string name="downgraded_from">↓ 來自 %1$s</string>
+    <string name="hi_res_lossless">Hi-Res 無損</string>
+    <string name="high_quality">高品質</string>
+    <string name="high_quality_upgrading">高品質，升級中</string>
+    <string name="increase_lyrics_offset">Increase lyrics offset</string>
+    <string name="instrumental">純音樂</string>
+    <string name="listen_together_jam">%1$s 的同聽</string>
+    <string name="listen_together_jam_unnamed">一起聽</string>
+    <string name="listen_together_manage">管理</string>
+    <string name="listen_together_open">一起聽</string>
+    <string name="listen_together_open_count">一起聽 · %1$d</string>
+    <string name="mixing">混音中</string>
+    <string name="lyrics_already_in_language">歌詞已經是%1$s</string>
+    <string name="lyrics_already_romanized">這些歌詞已經是拉丁字母</string>
+    <string name="lyrics_by">歌詞來自 %1$s</string>
+    <string-array name="lyrics_intro_lines">
+        <item>節奏落地啦</item>
+        <item>歌曲開始啦</item>
+        <item>熱場中</item>
+        <item>氛圍調節中</item>
+        <item>先來低音，歌詞隨後</item>
+        <item>稍等一下</item>
+        <item>感受這段鋪墊</item>
+        <item>先感受節奏</item>
+        <item>高潮部分馬上到</item>
+        <item>讓旋律先喘口氣</item>
+        <item>人聲準備登場</item>
+        <item>第一個音符響起</item>
+    </string-array>
+    <string-array name="lyrics_loading_lines">
+        <item>正在獲取歌詞</item>
+        <item>正在尋找歌詞</item>
+        <item>正在抓取歌詞段落</item>
+        <item>歌詞載入中</item>
+        <item>正在檢視歌詞單</item>
+        <item>正在翻閱歌本</item>
+        <item>正在排列歌詞</item>
+        <item>歌詞馬上就到</item>
+        <item>正在查閱檔案</item>
+        <item>正在尋找準確的歌詞</item>
+        <item>歌詞正在拼湊完成</item>
+        <item>就快找到歌詞了</item>
+    </string-array>
+    <string name="lyrics_not_available">暫無歌詞</string>
+    <string name="lyrics_offset_description">Positive values show lyrics later</string>
+    <string name="lyrics_offset_reset">Reset</string>
+    <string name="lyrics_provider_current">當前來源</string>
+    <string name="lyrics_provider_fetching">正在獲取歌詞…</string>
+    <string name="lyrics_provider_found">已找到歌詞 · 點按以使用</string>
+    <string name="lyrics_provider_not_fetched">點按以獲取</string>
+    <string name="lyrics_provider_not_found">未找到歌詞</string>
+    <string name="lyrics_romanization_unavailable">這些歌詞無法轉換為羅馬音</string>
+    <string name="lyrics_romanized">羅馬音發音</string>
+    <string name="lyrics_saved_with_download">歌詞已隨此次下載儲存</string>
+    <string name="lyrics_share_pick_limit">卡片已滿</string>
+    <string name="lyrics_translated_to">已翻譯為%1$s</string>
+    <string name="lyrics_translation_unavailable">翻譯目前不可用</string>
+    <string name="medium_quality">Medium Quality</string>
+    <string name="next_from">接下來來自：%1$s</string>
+    <string name="next_in_queue">佇列中的下一首</string>
+    <string name="no_lyrics_for_track">此曲目沒有歌詞</string>
+    <string name="no_lyrics_found">未找到歌詞</string>
+    <string name="open_lyrics">Lyrics</string>
+    <string name="played_by">Played by %1$s</string>
+    <string name="playing_from">Playing from %1$s</string>
+    <string name="playing_radio">正在播放 %1$s 電臺</string>
+    <string name="remove_from_queue">從播放佇列中移除</string>
+    <string name="repeat_all">全部迴圈</string>
+    <string name="repeat_off">迴圈已關閉</string>
+    <string name="repeat_one">單曲迴圈</string>
+    <string name="romanize_lyrics">羅馬音歌詞</string>
+    <string name="romanizing_lyrics">正在轉換為羅馬音…</string>
+    <string name="show_original_lyrics">顯示原歌詞</string>
+    <string name="translate_lyrics">翻譯歌詞</string>
+    <string name="translating_lyrics_to">正在翻譯為%1$s…</string>
+    <string name="up_next">接下來播放</string>
+    <string name="upgrading_quality">正在升級音質</string>
+    <string name="waiting">等待中</string>
+    <string name="wired_headphones">Wired headphones</string>
+    <string name="usb_audio">USB audio</string>
+    <string name="hdmi_output">HDMI</string>
+    <string name="personal_phone">%1$s’s Phone</string>
+    <string name="this_phone">This phone</string>
+    <string name="search_library_empty">搜尋本地音樂資料夾中的歌曲。</string>
+    <string name="search_library_hint">歌曲、藝人和專輯</string>
+    <string name="search_library_no_results">本地音樂中沒有與「%1$s」匹配的內容。</string>
+    <string name="queue_select_all">全選</string>
+    <string name="queue_select">選擇</string>
+    <string name="queue_close_selection">關閉選擇模式</string>
+    <string name="queue_add_to_playlist">播放列表</string>
+    <string name="queue_download">下載</string>
+    <string name="queue_selection_remove">移除</string>
+    <string name="queue_add_all_to_playlist">全部新增到播放列表</string>
+    <string name="mixes_yours">你的混音</string>
+    <string name="mixes_none">暫無混音。繼續收聽，YouTube Music 會為你生成混音。</string>
+</resources>

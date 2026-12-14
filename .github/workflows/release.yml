@@ -1,0 +1,100 @@
+name: Android Release APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Alpha release tag (e.g. alpha or v1.0.0-alpha)'
+        required: false
+        default: 'alpha'
+        type: string
+
+jobs:
+  build-prod-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+
+    - name: Write google-services.json
+      env:
+        GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      run: |
+        printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+        python3 -m json.tool app/google-services.json > /dev/null
+
+    - name: Setup Secrets (Keystore & local.properties)
+      run: |
+        echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
+        echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
+        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
+        echo "ADDON_AUTH_SERVER=${{ secrets.ADDON_AUTH_SERVER }}" >> local.properties
+        echo "POTOKEN_API_KEY=${{ secrets.POTOKEN_API_KEY }}" >> local.properties
+
+        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > comet-release.jks
+        {
+          echo "storeFile=comet-release.jks"
+          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
+          echo "keyAlias=${{ secrets.KEY_ALIAS }}"
+          echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
+        } > keystore.properties
+
+    - name: Install Android SDK
+      run: |
+        mkdir -p $HOME/android-sdk/cmdline-tools
+        cd $HOME/android-sdk/cmdline-tools
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+        unzip -q commandlinetools-linux-11076708_latest.zip
+        mv cmdline-tools latest
+        cd latest
+        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platform-tools" > /dev/null 2>&1 || true
+        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-36" > /dev/null 2>&1 || true
+        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-37" > /dev/null 2>&1 || true
+        ./bin/sdkmanager --sdk_root=$HOME/android-sdk "build-tools;35.0.0" > /dev/null 2>&1 || true
+        yes | ./bin/sdkmanager --sdk_root=$HOME/android-sdk --licenses > /dev/null 2>&1 || true
+        echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+        echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
+    - name: Build Signed Release APK
+      run: ./gradlew assembleRelease
+
+    - name: Upload APK Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: comet-release-signed
+        path: app/build/outputs/apk/release/*.apk
+
+    - name: Publish Alpha Release (tagged)
+      if: startsWith(github.ref, 'refs/tags/v')
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ github.ref_name }}
+        name: Comet Alpha
+        prerelease: true
+        generate_release_notes: true
+        files: app/build/outputs/apk/release/*.apk
+
+    - name: Publish Alpha Release (manual)
+      if: "!startsWith(github.ref, 'refs/tags/v')"
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ inputs.release_tag || 'alpha' }}
+        name: Comet Alpha
+        prerelease: true
+        files: app/build/outputs/apk/release/*.apk
