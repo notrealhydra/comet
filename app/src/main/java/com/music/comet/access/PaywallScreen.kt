@@ -166,7 +166,7 @@ fun PaywallScreen(
                 modifier = Modifier.widthIn(max = 460.dp),
             )
 
-            if (isExpired && access?.accessExpiresAt != null) {
+            if (isExpired && access.accessExpiresAt != null) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.access_expired_on_label, formatExpiryTimestamp(access.accessExpiresAt)),

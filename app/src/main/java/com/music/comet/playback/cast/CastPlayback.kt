@@ -510,7 +510,7 @@ class CastPlayback(
                 return@run
             }
             lastItemId = remote.mediaStatus?.currentItemId ?: lastItemId
-            if (queueRestoreExpectedMediaId == item?.mediaId) queueRestoreLoadAccepted = true
+            if (queueRestoreExpectedMediaId == item.mediaId) queueRestoreLoadAccepted = true
             loading = false
             sink?.onRemotePlaybackChanged()
             if (queueRestoreExpectedMediaId != null) onStatus()

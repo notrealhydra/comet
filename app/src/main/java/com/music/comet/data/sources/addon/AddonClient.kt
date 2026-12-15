@@ -408,7 +408,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         ?.takeIf { it.trimStart().startsWith("Comet", ignoreCase = true) }
                     when {
                         response.isSuccessful ->
-                            return@withContext response.body?.string()?.takeIf { it.isNotBlank() }
+                            return@withContext response.body.string()?.takeIf { it.isNotBlank() }
                                 ?: throw AddonException("Empty response")
                         authChallenge != null -> {
                             if (!authAllowed) {

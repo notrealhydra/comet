@@ -7467,7 +7467,7 @@ class PlaybackService : MediaLibraryService() {
                     if (playingRemotely) {
                         player?.currentMediaItem?.toSong()?.let {
                             val length = speakers.durationMs.takeIf { d -> d != C.TIME_UNSET && d > 0 }
-                                ?: (player?.duration ?: 0L)
+                                ?: (player.duration ?: 0L)
                             ListeningRecorder.onSample(it, length)
                         }
                     } else if (remoteSampling) {

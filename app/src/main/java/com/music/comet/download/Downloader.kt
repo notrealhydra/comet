@@ -285,7 +285,7 @@ object Downloader {
                 } else {
                     response.header("Content-Length")?.toLongOrNull()
                 }?.takeIf { it > 0 }
-                val source = response.body?.source() ?: return@use null
+                val source = response.body.source() ?: return@use null
                 source.request(PROBE_BYTES.toLong())
                 val head = source.buffer.readByteArray(minOf(source.buffer.size, PROBE_BYTES.toLong()))
                 sniff(head, response.header("Content-Type").orEmpty(), statedCodec, total)
