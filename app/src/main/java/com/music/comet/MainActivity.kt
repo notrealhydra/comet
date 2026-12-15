@@ -1,6 +1,7 @@
 package com.music.comet
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -116,13 +117,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -567,7 +568,7 @@ private fun CometApp(
     viewModel: MainViewModel = viewModel(),
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val hazeState = remember { HazeState() }
     // Recording the backdrop layer costs a draw pass, so it only runs when a
     // liquid-glass surface (the nav bar or artwork-page back button) can sample it.
@@ -1808,7 +1809,7 @@ private fun CometApp(
             scope.launch {
                 val songs = TopPicks.queue(pick).getOrNull().orEmpty()
                 if (request != playRequestGeneration) return@launch
-                val activeController = controller ?: return@launch
+                val activeController = controller
                 if (songs.isEmpty()) {
                     Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
                     return@launch
@@ -2776,10 +2777,7 @@ private fun CometApp(
             },
             onQueueSwipeToQueue = { index, queueSong -> controller?.moveQueueEntryToUser(index, queueSong) ?: false },
             onQueueBulkAction = performQueueBulkAction,
-            onQueueRemoveEntries = { entries ->
-                controller?.removeQueueEntriesWithUndo(entries)
-                Unit
-            },
+            onQueueRemoveEntries = { entries -> controller?.removeQueueEntriesWithUndo(entries) },
             onQueueAddAllToPlaylist = { songs ->
                 scope.launch { performQueueBulkAction(songs, QueueBulkAction.PLAYLIST) }
             },
@@ -3715,7 +3713,7 @@ private fun CometApp(
                                 },
                                 onBrowseClick = { item ->
                                     viewModel.recordEntity(SearchHistoryEntity(
-                                        id = item.browseId ?: "",
+                                        id = item.browseId,
                                         title = item.title,
                                         subtitle = item.subtitle.ifBlank { "" },
                                         artworkUrl = item.thumbnailUrl,
@@ -4594,7 +4592,6 @@ private fun CometApp(
                     val original = convertedFromVideo
                     val originalAudio = convertedFromAudio
                     when {
-                        c == null -> Unit
                         original != null && (
                             convertedAudioId == song.videoId ||
                                 convertedAudioId == versionEffectiveSong.videoId ||
@@ -4855,7 +4852,7 @@ private fun CometApp(
                         songActions = null
                         scope.launch {
                             val text = TrackLog.forTrack(song, NerdStats.current.value)
-                            clipboard.setText(AnnotatedString(text))
+                            clipboard.setClipEntry(ClipData.newPlainText("TrackLog", text).toClipEntry())
                             // The line count, not just "copied": it is the
                             // one thing the system's own paste confirmation
                             // doesn't say, and an empty log is a real

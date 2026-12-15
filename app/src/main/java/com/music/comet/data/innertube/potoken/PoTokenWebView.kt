@@ -80,17 +80,17 @@ class PoTokenWebView private constructor(
         webView.addJavascriptInterface(this, JS_INTERFACE)
 
         webView.webChromeClient = object : QuietWebChromeClient() {
-            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                val msg = m.message()
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                val msg = consoleMessage.message()
                 // Log all console messages for debugging
-                when (m.messageLevel()) {
+                when (consoleMessage.messageLevel()) {
                     ConsoleMessage.MessageLevel.ERROR -> TrackLog.e(TAG, "JS: $msg")
                     ConsoleMessage.MessageLevel.WARNING -> TrackLog.w(TAG, "JS: $msg")
                     else -> TrackLog.d(TAG, "JS: $msg")
                 }
 
                 if (msg.contains("Uncaught")) {
-                    val fmt = "\"$msg\", source: ${m.sourceId()} (${m.lineNumber()})"
+                    val fmt = "\"$msg\", source: ${consoleMessage.sourceId()} (${consoleMessage.lineNumber()})"
                     if (initResumed.get()) {
                         // Post-init: our static HTML already executed fine, so an uncaught error
                         // here comes from Google's remotely-served botguard/minter JS — transient,

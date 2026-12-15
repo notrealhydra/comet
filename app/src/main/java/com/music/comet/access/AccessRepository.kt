@@ -146,7 +146,7 @@ class AccessRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
                 val shouldRedeem = current?.status == AccessStatus.PENDING && invite != null
-                if (shouldRedeem && invite != null) {
+                if (shouldRedeem) {
                     applyInviteFields(updateMap, invite)
                 }
                 userRef.update(updateMap.filterValues { it != null }).await()
@@ -303,7 +303,7 @@ class AccessRepository(private val db: FirebaseFirestore) {
                 "createdBy" to adminUid,
                 "createdAt" to FieldValue.serverTimestamp(),
             )
-            if (!isLifetime && durationSeconds != null) {
+            if (!isLifetime) {
                 payload["durationSeconds"] = durationSeconds.coerceIn(60L, 315_360_000L)
             }
             val cleanNote = developerNote.trim().take(300)

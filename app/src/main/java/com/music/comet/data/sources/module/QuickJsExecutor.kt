@@ -591,7 +591,7 @@ internal object QuickJsExecutor {
                     currentUrl = next
                     return@repeat
                 }
-                val body = response.body ?: return response.code to ""
+                val body = response.body
                 if (body.contentLength() > ModuleSandboxPolicy.MAX_RESPONSE_BYTES) {
                     throw IllegalStateException("Module response exceeded the size limit")
                 }

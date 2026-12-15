@@ -336,7 +336,6 @@ internal class LyricsCardPainter internal constructor(
             canvas.drawText(row.text, placed.x, placed.baseline, scratch)
             return
         }
-        timing
         // How far the sweep has got, in this row's own characters.
         val revealedInLine = if (row.isSub) {
             val lead = timing.text.length.coerceAtLeast(1)

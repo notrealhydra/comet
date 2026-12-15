@@ -610,7 +610,7 @@ class WearCommandService : WearableListenerService() {
     private val main = Handler(Looper.getMainLooper())
 
     override fun onMessageReceived(event: MessageEvent) {
-        val path = event.path ?: return
+        val path = event.path
         if (!path.startsWith(P.PATH_COMMAND + "/")) return
         val command = path.substringAfterLast('/')
         val arg = event.data.let { String(it, Charsets.UTF_8) }.orEmpty()

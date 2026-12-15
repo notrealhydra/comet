@@ -199,12 +199,7 @@ class PrecisionAudioSink(
                     .setPcmEncoding(targetEncoding.toMedia3PcmEncoding())
                     .build()
 
-                val delegateConfig = AudioSink.AudioSinkConfig.Builder(delegateFormat)
-                    .setPreferredBufferSizeOverride(audioSinkConfig.preferredBufferSizeOverride)
-                    .setOutputChannelMapping(audioSinkConfig.outputChannelMapping)
-                    .setTimeline(audioSinkConfig.timeline)
-                    .setMediaPeriodId(audioSinkConfig.mediaPeriodId)
-                    .build()
+                val delegateConfig = forwardConfig(delegateFormat, audioSinkConfig)
 
                 try {
                     delegate.configure(delegateConfig)
@@ -227,12 +222,7 @@ class PrecisionAudioSink(
                     // If the Float32 delegate config failed, try PCM16 before aborting precision
                     if (targetEncoding != PcmEncoding.PCM_16BIT) {
                         try {
-                            val fallbackPcm16Config = AudioSink.AudioSinkConfig.Builder(pcm16Format)
-                                .setPreferredBufferSizeOverride(audioSinkConfig.preferredBufferSizeOverride)
-                                .setOutputChannelMapping(audioSinkConfig.outputChannelMapping)
-                                .setTimeline(audioSinkConfig.timeline)
-                                .setMediaPeriodId(audioSinkConfig.mediaPeriodId)
-                                .build()
+                            val fallbackPcm16Config = forwardConfig(pcm16Format, audioSinkConfig)
                             delegate.configure(fallbackPcm16Config)
                             inputPcmEncoding = encoding
                             targetOutputEncoding = PcmEncoding.PCM_16BIT
@@ -291,6 +281,13 @@ class PrecisionAudioSink(
             delegateEncoding = format.pcmEncoding,
         )
     }
+
+    private fun forwardConfig(format: Format, source: AudioSink.AudioSinkConfig): AudioSink.AudioSinkConfig =
+        AudioSink.AudioSinkConfig.Builder(format)
+            .setOutputChannelMapping(source.outputChannelMapping)
+            .setTimeline(source.timeline)
+            .setMediaPeriodId(source.mediaPeriodId)
+            .build()
 
     override fun handleBuffer(
         inputBuffer: ByteBuffer,
