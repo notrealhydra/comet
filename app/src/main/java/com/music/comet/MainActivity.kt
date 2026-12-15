@@ -75,7 +75,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
 import com.music.comet.data.listentogether.ServerConnectionState
 import com.music.comet.ui.haptics.Haptic
@@ -4902,6 +4902,8 @@ private fun CometApp(
             // carried out there, on a curve slow enough to watch the artwork
             // fly home on, rather than on the sheet's own.
             val sheetDensity = LocalDensity.current
+            val positionalThreshold: () -> Float = { with(sheetDensity) { 56.dp.toPx() } }
+            val velocityThreshold: () -> Float = { with(sheetDensity) { 125.dp.toPx() } }
             val confirmSheetValue: (SheetValue) -> Boolean = { value ->
                 // Read when asked, not when the sheet was made: the setting
                 // can change while the player is up.
@@ -4915,14 +4917,16 @@ private fun CometApp(
             val nowPlayingSheetState = rememberSaveable(
                 saver = SheetState.Saver(
                     skipPartiallyExpanded = true,
+                    positionalThreshold = positionalThreshold,
+                    velocityThreshold = velocityThreshold,
                     confirmValueChange = confirmSheetValue,
-                    density = sheetDensity,
                     skipHiddenState = false,
                 ),
             ) {
                 SheetState(
                     skipPartiallyExpanded = true,
-                    density = sheetDensity,
+                    positionalThreshold = positionalThreshold,
+                    velocityThreshold = velocityThreshold,
                     // Already open when the app is the one raising it: its
                     // content is held down, and slid up, by the motion.
                     initialValue = if (playerSheetMotion.holding) SheetValue.Expanded else SheetValue.Hidden,
