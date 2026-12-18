@@ -12,6 +12,7 @@ import com.music.comet.R
 import com.music.comet.data.OfflinePlaylists
 import com.music.comet.data.model.Song
 import com.music.comet.data.model.UserPlaylist
+import com.music.comet.data.spotify.LocalPlaylistStore
 import com.music.comet.ui.MainViewModel
 
 /**
@@ -55,12 +56,15 @@ fun QueuePlaylistPicker(
         }
     }
 
+    val signedIn by viewModel.signedIn.collectAsState()
     LaunchedEffect(Unit) {
-        if (selected.isEmpty()) cancel() else if (!device) viewModel.loadPlaylists()
+        if (selected.isEmpty()) cancel() else if (!device && signedIn) viewModel.loadPlaylists()
     }
     // Keep the transaction composed even though the picker is no longer drawn.
     if (submitted || finished || selected.isEmpty()) return
 
+    val localPlaylists by LocalPlaylistStore.playlists.collectAsState()
+    val remotePlaylists by viewModel.playlists.collectAsState()
     val choices = if (device) {
         val playlists by OfflinePlaylists.playlists.collectAsState()
         remember(playlists, context) {
@@ -77,15 +81,27 @@ fun QueuePlaylistPicker(
             }
         }
     } else {
-        viewModel.playlists.collectAsState().value
+        remember(localPlaylists, remotePlaylists, signedIn, context) {
+            val localChoices = localPlaylists.map { playlist ->
+                UserPlaylist(
+                    playlistId = playlist.browseId,
+                    title = playlist.title,
+                    subtitle = context.resources.getQuantityString(
+                        R.plurals.song_count_plural, playlist.songs.size, playlist.songs.size,
+                    ),
+                    thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl },
+                )
+            }
+            if (signedIn) localChoices + remotePlaylists else localChoices
+        }
     }
-    val loading = if (device) false else viewModel.playlistsLoading.collectAsState().value
+    val loading = if (device || !signedIn) false else viewModel.playlistsLoading.collectAsState().value
 
     PlaylistPickerSheet(
         playlists = choices,
         loading = loading,
         songs = selected,
-        offline = device,
+        offline = device || !signedIn,
         onDismiss = cancel,
         onAdd = { picked ->
             if (!submitted && !finished) {
@@ -96,7 +112,26 @@ fun QueuePlaylistPicker(
                         val counts = addToDevicePlaylists(picked, compatible)
                         complete(counts.first, counts.second, counts.third)
                     }
-                    else -> viewModel.addSongsToPlaylists(picked, compatible, complete)
+                    else -> {
+                        val (localPicked, remotePicked) = picked.partition {
+                            it.playlistId.startsWith("local:playlist:")
+                        }
+                        var localAdded = 0
+                        var localAlready = 0
+                        localPicked.forEach { lp ->
+                            val (a, d) = LocalPlaylistStore.addSongs(lp.playlistId, compatible)
+                            localAdded += a
+                            localAlready += d
+                            if (a > 0) viewModel.reloadLocalDetail(lp.playlistId)
+                        }
+                        if (remotePicked.isNotEmpty()) {
+                            viewModel.addSongsToPlaylists(remotePicked, compatible) { added, alreadyThere, failed ->
+                                complete(localAdded + added, localAlready + alreadyThere, failed)
+                            }
+                        } else {
+                            complete(localAdded, localAlready, 0)
+                        }
+                    }
                 }
             }
         },
@@ -111,6 +146,12 @@ fun QueuePlaylistPicker(
                         val distinct = compatible.distinctBy { it.localUri }.size
                         if (created) complete(distinct, compatible.size - distinct, 0)
                         else complete(0, 0, compatible.size)
+                    }
+                    !signedIn -> {
+                        val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
+                        val distinct = compatible.distinctBy { it.videoId }
+                        LocalPlaylistStore.savePlaylist(name, distinct)
+                        complete(distinct.size, compatible.size - distinct.size, 0)
                     }
                     else -> viewModel.createPlaylist(title, privacy, compatible, complete)
                 }

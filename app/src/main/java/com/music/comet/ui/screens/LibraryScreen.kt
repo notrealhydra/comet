@@ -354,11 +354,18 @@ fun LibraryScreen(
                         LibraryFilterTab.SUBSCRIPTIONS -> "Subscriptions"
                     }
 
+                    val localPlaylistItems = remember(deviceItems) {
+                        deviceItems.filter { it.browseId?.startsWith("local:playlist:") == true }
+                    }
                     val rawShelvesForCount = (state as? UiState.Success)?.data?.shelves.orEmpty()
                     val activeCount = when {
-                        !signedIn -> null
-                        selectedFilter == LibraryFilterTab.ALL || selectedFilter == LibraryFilterTab.PLAYLISTS ->
+                        !signedIn -> if (selectedFilter == LibraryFilterTab.PLAYLISTS) localPlaylistItems.size else null
+                        selectedFilter == LibraryFilterTab.ALL ->
                             rawShelvesForCount.firstOrNull { it.title == PLAYLISTS }?.items?.size
+                        selectedFilter == LibraryFilterTab.PLAYLISTS -> {
+                            val remote = rawShelvesForCount.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
+                            (localPlaylistItems + remote).distinctBy { it.browseId ?: it.title }.size
+                        }
                         selectedFilter == LibraryFilterTab.ALBUMS ->
                             rawShelvesForCount.firstOrNull { it.title.equals("Albums", ignoreCase = true) }?.items?.size
                         selectedFilter == LibraryFilterTab.ARTISTS ->
@@ -499,7 +506,28 @@ fun LibraryScreen(
                     }
 
                     if (!signedIn) {
-                        if (deviceItems.isNotEmpty() && selectedFilter == LibraryFilterTab.ALL) {
+                        if (selectedFilter == LibraryFilterTab.PLAYLISTS && localPlaylistItems.isNotEmpty()) {
+                            val localPlaylistsShelf = HomeShelf(title = PLAYLISTS, items = localPlaylistItems)
+                                .pinnedFirst(pinnedPlaylists)
+                                .sortedForLibrary(activeSort)
+                                .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
+                            if (viewType == LibraryViewType.GRID) {
+                                libraryGridRows(
+                                    shelf = localPlaylistsShelf,
+                                    columns = gridSpec.columns,
+                                    pinnedPlaylists = pinnedPlaylists,
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                )
+                            } else {
+                                libraryListRows(
+                                    shelf = localPlaylistsShelf,
+                                    pinnedPlaylists = pinnedPlaylists,
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                )
+                            }
+                        } else if (deviceItems.isNotEmpty() && selectedFilter == LibraryFilterTab.ALL) {
                             item(key = "shelf:$onDevice") {
                                 val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
                                 LibraryGridShelf(
@@ -583,8 +611,18 @@ fun LibraryScreen(
                                         }
                                     }
                                 } else {
+                                    val combinedPlaylistsShelf = if (selectedFilter == LibraryFilterTab.PLAYLISTS) {
+                                        val remote = rawShelves.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
+                                        val merged = (localPlaylistItems + remote).distinctBy { it.browseId ?: it.title }
+                                        if (merged.isEmpty()) null else HomeShelf(title = PLAYLISTS, items = merged)
+                                            .pinnedFirst(pinnedPlaylists)
+                                            .sortedForLibrary(activeSort)
+                                            .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
+                                    } else {
+                                        null
+                                    }
                                     val matchingShelf = when (selectedFilter) {
-                                        LibraryFilterTab.PLAYLISTS -> playlistsShelf
+                                        LibraryFilterTab.PLAYLISTS -> combinedPlaylistsShelf
                                         LibraryFilterTab.ALBUMS -> rawShelves.firstOrNull { it.title.equals("Albums", ignoreCase = true) }
                                         LibraryFilterTab.ARTISTS -> rawShelves.firstOrNull { it.title.equals("Artists", ignoreCase = true) }
                                         LibraryFilterTab.SUBSCRIPTIONS -> rawShelves.firstOrNull { it.title.equals("Subscriptions", ignoreCase = true) }

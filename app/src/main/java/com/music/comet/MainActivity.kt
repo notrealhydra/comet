@@ -3472,7 +3472,7 @@ private fun CometApp(
                                         artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
-                                    viewModel.loadPlaylists()
+                                    if (signedIn) viewModel.loadPlaylists()
                                     playlistTarget = song
                                 },
                                 onBrowseClick = { item ->
@@ -3967,7 +3967,7 @@ private fun CometApp(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                if (isReleaseDetail && releaseSongs.isNotEmpty()) {
+                                if (isReleaseDetail && (releaseSongs.isNotEmpty() || detail.type == BrowseType.PLAYLIST)) {
                                     // The page's own tracks, in the order the page
                                     // shows them, so the sheet has them already and
                                     // Play, Shuffle and Open are the buttons beside
@@ -4431,7 +4431,7 @@ private fun CometApp(
                     if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
                         offlinePlaylistTarget = song
                     } else {
-                        viewModel.loadPlaylists()
+                        if (signedIn) viewModel.loadPlaylists()
                         playlistTarget = song
                     }
                 },
@@ -4909,6 +4909,23 @@ private fun CometApp(
         // One sheet for both, because they are one decision: the list of
         // playlists with a way to make another. `creatingPlaylist` opens it
         // straight onto the form, which is what the Library tile means.
+        val localPickerChoices = remember(localPlaylists, context) {
+            localPlaylists.map { playlist ->
+                UserPlaylist(
+                    playlistId = playlist.browseId,
+                    title = playlist.title,
+                    subtitle = context.resources.getQuantityString(
+                        R.plurals.song_count_plural,
+                        playlist.songs.size,
+                        playlist.songs.size,
+                    ),
+                    thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl },
+                )
+            }
+        }
+        val combinedPickerPlaylists = remember(localPickerChoices, playlists, signedIn) {
+            if (signedIn) localPickerChoices + playlists else localPickerChoices
+        }
         if (playlistTarget != null || creatingPlaylist) {
             val target = playlistTarget
             val dismiss = {
@@ -4916,25 +4933,49 @@ private fun CometApp(
                 creatingPlaylist = false
             }
             PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
+                playlists = combinedPickerPlaylists,
+                loading = if (signedIn) playlistsLoading else false,
                 song = target,
                 startCreating = target == null,
+                offline = !signedIn,
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
-                        viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
-                            // One line for the whole batch, saying the outcome
-                            // that matters most: what went in, else that it was
-                            // all there already, else that it didn't work.
+                        val (localPicked, remotePicked) = picked.partition {
+                            it.playlistId.startsWith("local:playlist:")
+                        }
+                        var localAdded = 0
+                        var localAlready = 0
+                        localPicked.forEach { lp ->
+                            val (a, d) = com.music.comet.data.spotify.LocalPlaylistStore.addSongs(lp.playlistId, listOf(song))
+                            localAdded += a
+                            localAlready += d
+                            if (a > 0) viewModel.reloadLocalDetail(lp.playlistId)
+                        }
+                        if (remotePicked.isNotEmpty()) {
+                            viewModel.addToPlaylists(remotePicked, song) { added, alreadyThere, failed ->
+                                val totalAdded = localAdded + added
+                                val totalAlready = localAlready + alreadyThere
+                                showQueueNotice(
+                                    when {
+                                        totalAdded > 1 -> context.resources.getQuantityString(
+                                            R.plurals.added_to_playlists_notice, totalAdded, totalAdded,
+                                        )
+                                        totalAdded == 1 -> context.getString(R.string.song_added_to_playlist)
+                                        totalAlready > 0 && failed == 0 ->
+                                            context.getString(R.string.song_already_in_playlist)
+                                        else -> context.getString(R.string.failed)
+                                    },
+                                )
+                            }
+                        } else {
                             showQueueNotice(
                                 when {
-                                    added > 1 -> context.resources.getQuantityString(
-                                        R.plurals.added_to_playlists_notice, added, added,
+                                    localAdded > 1 -> context.resources.getQuantityString(
+                                        R.plurals.added_to_playlists_notice, localAdded, localAdded,
                                     )
-                                    added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                    alreadyThere > 0 && failed == 0 ->
-                                        context.getString(R.string.song_already_in_playlist)
+                                    localAdded == 1 -> context.getString(R.string.song_added_to_playlist)
+                                    localAlready > 0 -> context.getString(R.string.song_already_in_playlist)
                                     else -> context.getString(R.string.failed)
                                 },
                             )
@@ -4942,24 +4983,56 @@ private fun CometApp(
                     }
                 },
                 onCreate = { title, privacy ->
-                    viewModel.createPlaylist(title, privacy, target)
+                    if (signedIn) {
+                        viewModel.createPlaylist(title, privacy, target)
+                    } else {
+                        val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
+                        com.music.comet.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(target))
+                        if (target != null) {
+                            showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                        }
+                    }
                 },
             )
         }
 
         albumPlaylistTarget?.let { target ->
             PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
+                playlists = combinedPickerPlaylists,
+                loading = if (signedIn) playlistsLoading else false,
                 song = target.songs.firstOrNull(),
                 headerTitle = target.title,
+                offline = !signedIn,
                 onDismiss = { albumPlaylistTarget = null },
                 onAdd = { picked ->
-                    viewModel.addSongsToPlaylists(picked, target.songs) { added, alreadyThere, failed ->
+                    val (localPicked, remotePicked) = picked.partition {
+                        it.playlistId.startsWith("local:playlist:")
+                    }
+                    var localAdded = 0
+                    var localAlready = 0
+                    localPicked.forEach { lp ->
+                        val (a, d) = com.music.comet.data.spotify.LocalPlaylistStore.addSongs(lp.playlistId, target.songs)
+                        localAdded += a
+                        localAlready += d
+                        if (a > 0) viewModel.reloadLocalDetail(lp.playlistId)
+                    }
+                    if (remotePicked.isNotEmpty()) {
+                        viewModel.addSongsToPlaylists(remotePicked, target.songs) { added, alreadyThere, failed ->
+                            val totalAdded = localAdded + added
+                            val totalAlready = localAlready + alreadyThere
+                            showQueueNotice(
+                                when {
+                                    totalAdded > 0 -> context.getString(R.string.song_added_to_playlist)
+                                    totalAlready > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                    else -> context.getString(R.string.failed)
+                                },
+                            )
+                        }
+                    } else {
                         showQueueNotice(
                             when {
-                                added > 0 -> context.getString(R.string.song_added_to_playlist)
-                                alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                localAdded > 0 -> context.getString(R.string.song_added_to_playlist)
+                                localAlready > 0 -> context.getString(R.string.song_already_in_playlist)
                                 else -> context.getString(R.string.failed)
                             },
                         )
@@ -5143,10 +5216,10 @@ private fun CometApp(
                     QueueShuffle.enableForNextQueue()
                     play(songs, songs.indices.random())
                 }.takeIf { target.fromCard },
-                onAddToPlaylists = if (target.type == BrowseType.ALBUM && target.browseId != null && signedIn) {
+                onAddToPlaylists = if ((target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) && target.browseId != null) {
                     {
                         browseActions = null
-                        viewModel.loadPlaylists()
+                        if (signedIn) viewModel.loadPlaylists()
                         withBrowseSongs(target) { songs ->
                             if (songs.isNotEmpty()) albumPlaylistTarget = target.copy(songs = songs)
                         }

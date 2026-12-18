@@ -72,6 +72,39 @@ object LocalPlaylistStore {
         return playlist
     }
 
+    /**
+     * Appends any tracks in [newSongs] not already present in the playlist matching [id].
+     * Returns `(addedCount, alreadyThereCount)` across the matched playlist(s).
+     */
+    fun addSongs(id: String, newSongs: List<Song>): Pair<Int, Int> {
+        if (newSongs.isEmpty()) return 0 to 0
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        var added = 0
+        var alreadyThere = 0
+        val updated = _playlists.value.map { playlist ->
+            if (playlist.id != cleanId && playlist.id != id && playlist.browseId != id) {
+                return@map playlist
+            }
+            val existingIds = playlist.songs.mapTo(HashSet()) { it.videoId }
+            val toAdd = ArrayList<Song>()
+            newSongs.distinctBy { it.videoId }.forEach { song ->
+                if (song.videoId in existingIds) {
+                    alreadyThere++
+                } else {
+                    existingIds.add(song.videoId)
+                    toAdd.add(song)
+                    added++
+                }
+            }
+            if (toAdd.isEmpty()) playlist else playlist.copy(songs = playlist.songs + toAdd)
+        }
+        if (added > 0) {
+            _playlists.value = updated
+            persist(updated)
+        }
+        return added to alreadyThere
+    }
+
     fun deletePlaylist(id: String) {
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
         _playlists.value = updated
