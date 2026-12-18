@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import com.music.comet.R
+import com.music.comet.ui.utils.safeNotificationSmallIcon
 import com.music.comet.data.model.Song
 
 /**
@@ -45,7 +46,7 @@ object WebDavUploadNotifications {
             else -> current.artist
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(safeNotificationSmallIcon(context))
             .setContentTitle(title)
             .setContentText(text)
             // Indeterminate until something has a length to measure against.
@@ -61,7 +62,7 @@ object WebDavUploadNotifications {
 
     fun postDone(context: Context, summary: WebDavUploads.Summary) {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(safeNotificationSmallIcon(context))
             .setContentTitle(context.getString(R.string.upload_channel_name))
             .setContentText(
                 context.getString(

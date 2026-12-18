@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.music.comet.R
+import com.music.comet.ui.utils.safeNotificationSmallIcon
 import com.music.comet.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -227,7 +228,7 @@ class DownloadService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(safeNotificationSmallIcon(this))
             .setContentTitle(title)
             .setContentText(text)
             // Indeterminate until something has a length to measure against.

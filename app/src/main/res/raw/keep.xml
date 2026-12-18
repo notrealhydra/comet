@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notification_logo,@drawable/ic_notification_star,@drawable/ic_notification_star_filled,@drawable/ic_notification_shuffle,@drawable/ic_notification_shuffle_off,@drawable/media3_icon_next,@drawable/media3_icon_previous" />

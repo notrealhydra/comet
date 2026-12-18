@@ -26,6 +26,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.music.comet.R
+import com.music.comet.ui.utils.safeNotificationSmallIcon
 import com.music.comet.data.DebugLog as Log
 import com.music.comet.data.LikeState
 import com.music.comet.data.YtMusicRepository
@@ -480,7 +481,7 @@ object PlaylistSync {
     }
 
     private fun builder(context: Context) = NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_notification_logo)
+        .setSmallIcon(safeNotificationSmallIcon(context))
         .setAutoCancel(true)
 }
 

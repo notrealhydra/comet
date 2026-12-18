@@ -1,5 +1,7 @@
 package com.music.comet.playback
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -15,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
 import com.music.comet.data.TelemetryProvenance
+import com.music.comet.ui.utils.safeNotificationSmallIcon
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import android.util.Log
@@ -1431,6 +1434,20 @@ class PlaybackService : MediaLibraryService() {
         ?.mediaItem
         ?.mediaId
 
+    private fun ensureNotificationChannel() {
+        runCatching {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.playback_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply { setShowBadge(false) },
+            )
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
 
@@ -1456,12 +1473,14 @@ class PlaybackService : MediaLibraryService() {
         measuredBitrateCache.clear()
         QualityUpgrade.forgetLastSession()
 
+        ensureNotificationChannel()
+
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setChannelId(CHANNEL_ID)
                 .setChannelName(R.string.playback_channel_name)
                 .build()
-                .apply { setSmallIcon(R.drawable.ic_notification_logo) },
+                .apply { setSmallIcon(safeNotificationSmallIcon(this@PlaybackService)) },
         )
 
         // Both the player screen and notification route their Shuffle command

@@ -12,6 +12,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.music.comet.R
+import com.music.comet.ui.utils.safeNotificationSmallIcon
 
 /**
  * WorkManager wake-up for a download queue that outlived its process. It does
@@ -60,7 +61,7 @@ class DownloadRecoveryWorker(
             },
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(safeNotificationSmallIcon(applicationContext))
             .setContentTitle("Resuming downloads")
             .setContentText("Checking the interrupted queue")
             .setOngoing(true)
