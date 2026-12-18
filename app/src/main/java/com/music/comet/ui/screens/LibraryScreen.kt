@@ -54,13 +54,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -191,6 +191,10 @@ fun LibraryScreen(
     var viewType by rememberSaveable { mutableStateOf(LibraryViewType.GRID) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var fabVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(sourceIndex, selectedFilter) {
+        fabVisible = true
+    }
 
     LaunchedEffect(listState) {
         var prevIndex = listState.firstVisibleItemIndex
@@ -549,7 +553,7 @@ fun LibraryScreen(
                                     } else {
                                         item(key = "playlists-empty") {
                                             EmptyActionState(
-                                                icon = Icons.Rounded.PlaylistPlay,
+                                                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                                 title = stringResource(Res.string.library_empty),
                                                 actionLabel = stringResource(Res.string.new_playlist),
                                                 onAction = onNewPlaylist,
@@ -585,13 +589,21 @@ fun LibraryScreen(
                                         LibraryFilterTab.ARTISTS -> rawShelves.firstOrNull { it.title.equals("Artists", ignoreCase = true) }
                                         LibraryFilterTab.SUBSCRIPTIONS -> rawShelves.firstOrNull { it.title.equals("Subscriptions", ignoreCase = true) }
                                         LibraryFilterTab.ALL -> null
-                                    }?.sortedForLibrary(activeSort)
+                                    }?.let { shelf ->
+                                        if (selectedFilter == LibraryFilterTab.PLAYLISTS) {
+                                            shelf
+                                        } else {
+                                            shelf.sortedForLibrary(activeSort).let {
+                                                if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it
+                                            }
+                                        }
+                                    }
                                     if (matchingShelf == null || matchingShelf.items.isEmpty()) {
                                         val emptyIcon = when (selectedFilter) {
                                             LibraryFilterTab.ALBUMS -> Icons.Rounded.Album
                                             LibraryFilterTab.ARTISTS -> Icons.Rounded.Person
                                             LibraryFilterTab.SUBSCRIPTIONS -> Icons.Rounded.Star
-                                            LibraryFilterTab.PLAYLISTS, LibraryFilterTab.ALL -> Icons.Rounded.PlaylistPlay
+                                            LibraryFilterTab.PLAYLISTS, LibraryFilterTab.ALL -> Icons.AutoMirrored.Rounded.PlaylistPlay
                                         }
                                         item(key = "filtered-empty") {
                                             EmptyActionState(
