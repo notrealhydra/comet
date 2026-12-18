@@ -840,6 +840,34 @@ fun PullToRefresh(
  * Drawn white-on-colour in either theme, like Replay and the welcome — the
  * mesh is the card, and white type is what sits on colour.
  */
+/**
+ * Adds a tactile spring press-scale alongside click handling.
+ */
+fun Modifier.scaleClickable(
+    scaleDown: Float = 0.965f,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) scaleDown else 1f,
+        animationSpec = spring(stiffness = 900f),
+        label = "pressScale",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+        )
+}
+
 @Composable
 fun SignInBanner(
     onSignIn: () -> Unit,
@@ -847,21 +875,14 @@ fun SignInBanner(
     /** Kept for call-site compatibility when motion is disabled under scrolls. */
     motion: Boolean = true,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, spring(stiffness = 900f), label = "signInScale")
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER, vertical = 8.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .scaleClickable(scaleDown = 0.985f, onClick = onSignIn)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .clickable(interactionSource = interaction, indication = null, onClick = onSignIn)
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

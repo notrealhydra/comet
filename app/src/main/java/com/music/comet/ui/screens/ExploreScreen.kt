@@ -3,6 +3,7 @@ package com.music.comet.ui.screens
 import com.music.comet.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ import com.music.comet.ui.components.PAGE_GUTTER
 import com.music.comet.ui.components.PullToRefresh
 import com.music.comet.ui.components.ShimmerBox
 import com.music.comet.ui.components.feedSkeleton
+import com.music.comet.ui.components.scaleClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,9 +162,10 @@ internal fun MoodGenreCard(
     MoodGenreSleeve(
         item = item,
         modifier = modifier
+            .scaleClickable(scaleDown = 0.96f, onClick = onClick)
             .aspectRatio(MOOD_CARD_ASPECT)
             .clip(MOOD_CARD_SHAPE)
-            .clickable(onClick = onClick),
+            .border(0.5.dp, Color.White.copy(alpha = 0.14f), MOOD_CARD_SHAPE),
     )
 }
 

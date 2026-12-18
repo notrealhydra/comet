@@ -25,6 +25,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -2787,7 +2789,16 @@ private fun CometApp(
                         if (tabSwap || libraryShowAllSwap) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            fadeIn(tween(180)) togetherWith fadeOut(tween(180))
+                            val forward = (initial is AppDestination.Tab && target !is AppDestination.Tab) ||
+                                (initial !is AppDestination.Release && target is AppDestination.Release)
+                            if (forward) {
+                                (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 14 } +
+                                    fadeIn(tween(200))) togetherWith fadeOut(tween(160))
+                            } else {
+                                fadeIn(tween(190)) togetherWith
+                                    (slideOutHorizontally(tween(210, easing = FastOutSlowInEasing)) { it / 14 } +
+                                        fadeOut(tween(170)))
+                            }
                         }
                     },
                     modifier = Modifier
@@ -3334,40 +3345,54 @@ private fun CometApp(
                                     }
                                 },
                             )
-                            TAB_SEARCH -> selectedMoodGenre?.let { category ->
-                                MoodGenrePlaylistsScreen(
-                                    title = category.title,
-                                    state = moodGenreShelves,
-                                    listState = moodGenreListState,
-                                    onItemClick = { item ->
-                                        item.videoId?.let { videoId ->
-                                            playSong(
-                                                Song(
-                                                    videoId = videoId,
+                            TAB_SEARCH -> AnimatedContent(
+                                targetState = selectedMoodGenre,
+                                transitionSpec = {
+                                    if (targetState != null) {
+                                        (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 14 } +
+                                            fadeIn(tween(190))) togetherWith fadeOut(tween(150))
+                                    } else {
+                                        fadeIn(tween(180)) togetherWith
+                                            (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 14 } +
+                                                fadeOut(tween(160)))
+                                    }
+                                },
+                                label = "searchExplore",
+                            ) { category ->
+                                category?.let {
+                                    MoodGenrePlaylistsScreen(
+                                        title = it.title,
+                                        state = moodGenreShelves,
+                                        listState = moodGenreListState,
+                                        onItemClick = { item ->
+                                            item.videoId?.let { videoId ->
+                                                playSong(
+                                                    Song(
+                                                        videoId = videoId,
+                                                        title = item.title,
+                                                        artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                                                        thumbnailUrl = item.thumbnailUrl,
+                                                        isVideo = item.isVideo,
+                                                    ),
+                                                    QueueSource(
+                                                        it.title,
+                                                        PlaybackSourceType.EXPLORE,
+                                                        it.browseId,
+                                                    ),
+                                                )
+                                            } ?: item.browseId?.let { browseId ->
+                                                viewModel.openDetail(
+                                                    browseId = browseId,
                                                     title = item.title,
-                                                    artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                                                    subtitle = item.subtitle,
                                                     thumbnailUrl = item.thumbnailUrl,
-                                                    isVideo = item.isVideo,
-                                                ),
-                                                QueueSource(
-                                                    category.title,
-                                                    PlaybackSourceType.EXPLORE,
-                                                    category.browseId,
-                                                ),
-                                            )
-                                        } ?: item.browseId?.let { browseId ->
-                                            viewModel.openDetail(
-                                                browseId = browseId,
-                                                title = item.title,
-                                                subtitle = item.subtitle,
-                                                thumbnailUrl = item.thumbnailUrl,
-                                            )
-                                        }
-                                    },
-                                    onRetry = { viewModel.openMoodGenre(category) },
-                                    contentPadding = listPadding,
-                                )
-                            } ?: SearchScreen(
+                                                )
+                                            }
+                                        },
+                                        onRetry = { viewModel.openMoodGenre(it) },
+                                        contentPadding = listPadding,
+                                    )
+                                } ?: SearchScreen(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 filter = filter,
@@ -3536,6 +3561,7 @@ private fun CometApp(
                                 onExploreRetry = viewModel::loadExplore,
                                 showTitle = true,
                             )
+                            }
                             else -> LibraryScreen(
                                 signedIn = signedIn,
                                 state = libraryState,
@@ -3717,11 +3743,13 @@ private fun CometApp(
                     ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
                 val rootTabHeaderVisible = route == null && detail == null && selectedMoodGenre == null
-                val headerListState = artistListState ?: currentListState.takeIf { rootTabHeaderVisible }
+                val headerListState = artistListState
+                    ?: currentListState.takeIf { rootTabHeaderVisible && selectedTab != TAB_SEARCH }
                 val fadeStart = if (artistListState != null) TOP_FADE_START else 0f
                 val fadeRamp = if (artistListState != null) TOP_FADE_RAMP else 1f
-                val topFadeAlpha by remember(headerListState, fadeStart, fadeRamp) {
+                val topFadeAlpha by remember(headerListState, fadeStart, fadeRamp, rootTabHeaderVisible, selectedTab) {
                     derivedStateOf {
+                        if (rootTabHeaderVisible && selectedTab == TAB_SEARCH) return@derivedStateOf 0f
                         val list = headerListState ?: return@derivedStateOf 1f
                         if (list.firstVisibleItemIndex > 0) return@derivedStateOf 1f
                         val header = list.layoutInfo.visibleItemsInfo
@@ -3794,8 +3822,8 @@ private fun CometApp(
                             route != null -> true
                             detail != null && detailActiveShelf != null -> true
                             detail != null -> detailScrolled
-                            selectedMoodGenre != null -> true
-                            else -> scrolled || selectedTab == TAB_SEARCH
+                            selectedMoodGenre != null -> scrolled
+                            else -> scrolled && selectedTab != TAB_SEARCH
                         }
                     },
                     refreshing = currentFeed != null && currentFeed in refreshing,

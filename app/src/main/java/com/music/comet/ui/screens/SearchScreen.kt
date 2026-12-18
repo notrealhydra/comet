@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Dp
 import com.music.comet.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -91,6 +94,7 @@ import com.music.comet.ui.components.SearchPlayingBars
 import com.music.comet.ui.components.TopBarContentGap
 import com.music.comet.ui.components.TopBarContentHeight
 import com.music.comet.ui.components.thumbnailBorder
+import com.music.comet.ui.components.scaleClickable
 import com.music.comet.ui.components.songListSkeleton
 import java.util.Locale
 
@@ -242,7 +246,7 @@ fun SearchScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
             }
             if (showField) {
                 SearchField(
@@ -263,21 +267,19 @@ fun SearchScreen(
             if (sourceSwitcher != null) {
                 AnimatedVisibility(
                     visible = query.isEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
+                    enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
                 ) {
                     Box(Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp)) {
                         sourceSwitcher()
                     }
                 }
             }
-            // The filters only mean something once there is a result set to narrow;
-            // they stay up for an empty or failed search too, or picking a filter
-            // that finds nothing would take away the control needed to leave it.
-            // They are YouTube's categories, so the Library source has none.
-            // The same selector as the sources above it and a folder's tabs, so
-            // the app has one look for "pick one of these".
-            if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
+            AnimatedVisibility(
+                visible = results != null && !suggesting && !searchingLibrary && !searchingAddons,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
+            ) {
                 PillSegmentedControl(
                     options = SearchFilter.entries.map { it.label },
                     selectedIndex = filter.ordinal,
@@ -487,10 +489,10 @@ private fun RecentSearchChipsRow(
             items(history.take(10), key = { "chip:${it.id}" }) { entity ->
                 Row(
                     modifier = Modifier
+                        .scaleClickable(scaleDown = 0.95f) { onClick(entity) }
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
                         .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                        .clickable { onClick(entity) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -503,7 +505,11 @@ private fun RecentSearchChipsRow(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = entity.title,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.1.sp,
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -513,11 +519,14 @@ private fun RecentSearchChipsRow(
             item(key = "chip:clear") {
                 Text(
                     text = stringResource(Res.string.clear),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
+                        .scaleClickable(scaleDown = 0.95f, onClick = onClear)
                         .clip(CircleShape)
-                        .clickable(onClick = onClear)
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 )
             }
@@ -635,13 +644,14 @@ private fun TopResultCard(
             .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
             .longPressMenuClickable(onClick = onPlay, onLongClick = onLongPress)
             .contextClick(onLongPress)
             .padding(14.dp),
     ) {
         Text(
-            text = "Top result",
-            style = MaterialTheme.typography.labelMedium,
+            text = "TOP RESULT",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
@@ -650,7 +660,10 @@ private fun TopResultCard(
                 model = song.thumbnailUrl?.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.trackArtSize(60.dp, song.isVideo).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier
+                    .trackArtSize(60.dp, song.isVideo)
+                    .clip(RoundedCornerShape(10.dp))
+                    .thumbnailBorder(RoundedCornerShape(10.dp)),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

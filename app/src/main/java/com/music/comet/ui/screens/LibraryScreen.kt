@@ -9,6 +9,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -35,6 +43,7 @@ import com.music.comet.ui.components.ShelfRow
 import com.music.comet.ui.components.TopBarContentGap
 import com.music.comet.ui.components.TopBarContentHeight
 import com.music.comet.ui.components.floatingBarInsets
+import com.music.comet.ui.components.scaleClickable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -66,11 +75,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.comet.data.YtMusicRepository
 import com.music.comet.data.model.HomeShelf
@@ -308,16 +319,19 @@ fun LibraryScreen(
                                 Box {
                                     Row(
                                         modifier = Modifier
+                                            .scaleClickable(scaleDown = 0.96f) { sortMenuOpen = true }
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
                                             .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                                            .clickable { sortMenuOpen = true }
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                            .padding(horizontal = 14.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
                                             text = sortLabel,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                         )
@@ -345,26 +359,33 @@ fun LibraryScreen(
                                         }
                                     }
                                 }
+                                val arrowRotation by animateFloatAsState(
+                                    targetValue = if (sortAscending) 0f else 180f,
+                                    animationSpec = tween(180),
+                                    label = "sortArrowRotation",
+                                )
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-                                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                                        .clickable {
+                                        .size(34.dp)
+                                        .scaleClickable(scaleDown = 0.92f) {
                                             if (librarySort == LibrarySort.DEFAULT) {
                                                 AppSettings.setLibrarySort(LibrarySort.TITLE_ASC)
                                             } else {
                                                 sortAscending = !sortAscending
                                             }
-                                        },
+                                        }
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
+                                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = if (sortAscending) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        imageVector = Icons.Rounded.KeyboardArrowUp,
                                         contentDescription = stringResource(Res.string.sort_library),
                                         tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .graphicsLayer { rotationZ = arrowRotation },
                                     )
                                 }
                             }
@@ -482,22 +503,24 @@ fun LibraryScreen(
             }
         }
 
-        if (sourceIndex == 0) {
-            val fabBottom = if (hasMiniPlayer) 152.dp else 92.dp
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(floatingBarInsets)
-                    .padding(end = PAGE_GUTTER, bottom = fabBottom),
-            ) {
+        AnimatedVisibility(
+            visible = sourceIndex == 0,
+            enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.85f),
+            exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.85f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(floatingBarInsets)
+                .padding(end = PAGE_GUTTER, bottom = if (hasMiniPlayer) 152.dp else 92.dp),
+        ) {
+            Box {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shadowElevation = 6.dp,
                     modifier = Modifier
-                        .size(56.dp)
-                        .clickable {
+                        .size(54.dp)
+                        .scaleClickable(scaleDown = 0.92f) {
                             if (onImportSpotifyPlaylist != null) {
                                 fabMenuOpen = true
                             } else {
@@ -558,25 +581,44 @@ private fun LibraryFilterChipsRow(
     ) {
         items(chips, key = { it.first.name }) { (tab, label) ->
             val isSelected = tab == selected
+            val bgColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
+                },
+                animationSpec = tween(160),
+                label = "libraryChipBg",
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(160),
+                label = "libraryChipText",
+            )
             Box(
                 modifier = Modifier
+                    .scaleClickable(scaleDown = 0.95f) { onSelect(tab) }
                     .clip(CircleShape)
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    )
+                    .background(bgColor)
                     .then(
                         if (isSelected) Modifier
                         else Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
                     )
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 15.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.1.sp,
+                    ),
+                    color = textColor,
                     maxLines = 1,
                 )
             }
@@ -603,10 +645,10 @@ private fun LibraryQuickActionsGrid(actions: List<LibraryQuickAction>) {
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .scaleClickable(scaleDown = 0.96f, onClick = action.onClick)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
                             .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                            .clickable(onClick = action.onClick)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -805,7 +847,7 @@ internal fun LibraryGridShelf(
     val extraCount = (if (leadingCard != null) 1 else 0) + (if (trailingCard != null) 1 else 0)
     val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - extraCount).coerceAtLeast(0))
     val cardKeys = remember(visibleItems) { shelfCardKeys(visibleItems) }
-    Column(Modifier.padding(bottom = 32.dp)) {
+    Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(
             title = shelf.title,
             subtitle = shelf.subtitle,
@@ -813,7 +855,7 @@ internal fun LibraryGridShelf(
         )
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             flingBehavior = ScrollableDefaults.flingBehavior(),
         ) {
             leadingCard?.let { card -> item(key = "leading") { card() } }

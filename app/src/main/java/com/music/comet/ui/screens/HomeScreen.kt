@@ -83,6 +83,7 @@ import com.music.comet.ui.components.PAGE_GUTTER
 import com.music.comet.ui.components.RowMoreButton
 import com.music.comet.ui.components.PullToRefresh
 import com.music.comet.ui.components.SHELF_CARD_WIDTH
+import com.music.comet.ui.components.scaleClickable
 import com.music.comet.ui.components.VideoThumbnails
 import com.music.comet.ui.components.SearchPlayingBars
 import com.music.comet.ui.components.SignInBanner
@@ -528,10 +529,10 @@ private fun HomeMoodPillsRow(onMoodClick: (TopPickMood, String) -> Unit) {
             val label = stringResource(mood.titleRes())
             Box(
                 modifier = Modifier
+                    .scaleClickable(scaleDown = 0.95f) { onMoodClick(mood, label) }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
                     .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                    .clickable { onMoodClick(mood, label) }
                     .padding(horizontal = 15.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
