@@ -163,7 +163,7 @@ internal fun TopPicksShelf(
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    BoxWithConstraints(Modifier.padding(bottom = 24.dp)) {
+    BoxWithConstraints(Modifier.padding(bottom = 22.dp)) {
         val cardWidth = topPickWidth(maxWidth)
         val sidePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(PAGE_GUTTER)
         PausedWhileScrolling(rowState) {
@@ -196,7 +196,7 @@ internal fun TopPicksShelf(
 /** Stands in for the hero carousel while it is being built, at the same size, so the feed doesn't jump. */
 fun LazyListScope.topPicksSkeleton() {
     item(key = "skeleton:top-picks") {
-        BoxWithConstraints(Modifier.padding(bottom = 24.dp)) {
+        BoxWithConstraints(Modifier.padding(bottom = 22.dp)) {
             val cardWidth = topPickWidth(maxWidth)
             val sidePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(PAGE_GUTTER)
             LazyRow(
@@ -355,12 +355,25 @@ private fun TopPickCard(
 
 @Composable
 private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier) {
-    val secondaryLine = text.subtitle.ifBlank { text.eyebrow }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
     ) {
+        if (text.eyebrow.isNotBlank()) {
+            Text(
+                text = text.eyebrow.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                ),
+                color = eyebrowColor.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+        }
         Text(
             text = text.title,
             style = MaterialTheme.typography.headlineMedium.copy(
@@ -372,11 +385,11 @@ private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier)
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (secondaryLine.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
+        if (text.subtitle.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
             Text(
-                text = secondaryLine,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                text = text.subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                 color = Color.White.copy(alpha = 0.84f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
