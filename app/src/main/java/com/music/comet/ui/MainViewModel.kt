@@ -3661,10 +3661,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val from = _activeAccountId.value
             authStore.beginTransition(from, targetAccountId)
             try {
-                // Detach the account being left. Party membership is released
-                // first so a switch cannot carry A's party into B's session.
+                // Detach the account being left.
                 if (from != null) {
-                    runCatching { com.music.comet.data.listentogether.ListenTogether.leaveParty() }
                     // Preserve A's cache under A's key so it restores on return;
                     // B cannot read it (different key) and the screen is cleared below.
                     cacheCurrentListener()
@@ -3841,7 +3839,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             removeAccount(current)
             return
         }
-        viewModelScope.launch { runCatching { com.music.comet.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()
         Innertube.cookie = null
