@@ -8,6 +8,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -446,7 +447,7 @@ fun CompactTrackRow(
 }
 
 /**
- * Clean header on Home aligned with the top bar's right-side action icons.
+ * Clean header on Home with the Comet logo next to the title.
  */
 @Composable
 private fun HomeTitle(
@@ -456,10 +457,20 @@ private fun HomeTitle(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = PAGE_GUTTER, end = 216.dp)
+            .padding(start = PAGE_GUTTER, end = 72.dp)
             .height(TopBarContentHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Image(
+            painter = painterResource(Res.drawable.ic_comet_logo),
+            contentDescription = stringResource(Res.string.app_name),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .thumbnailBorder(RoundedCornerShape(10.dp)),
+        )
+        Spacer(Modifier.width(12.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.headlineLarge,

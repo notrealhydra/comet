@@ -213,7 +213,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = PAGE_GUTTER, end = 216.dp)
+                                    .padding(start = PAGE_GUTTER, end = 72.dp)
                                     .height(TopBarContentHeight),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

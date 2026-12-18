@@ -4049,43 +4049,6 @@ private fun CometApp(
                         // None on Settings or the pages opened from it: those are
                         // about the account, and the photo would only reopen them.
                         if (!(route != null && AppRoute.Settings in navigator)) {
-                            if (route == null && detail == null && selectedMoodGenre == null &&
-                                (selectedTab == TAB_HOME || selectedTab == TAB_LIBRARY)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        navigator.push(AppRoute.History)
-                                        viewModel.loadHistory()
-                                    },
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.History,
-                                        contentDescription = stringResource(R.string.listening_history),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        replayLandingPage = ReplayStoryPage.INTRO
-                                        navigator.push(AppRoute.Replay)
-                                    },
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.TrendingUp,
-                                        contentDescription = stringResource(R.string.replay),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { navigator.push(AppRoute.ListenTogether) },
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Groups,
-                                        contentDescription = stringResource(R.string.listen_together),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
                             // Left of the account photo, and only on a Library
                             // "Show all" grid — the same control the Downloads
                             // folder offers (see `LocalSearchField`), adapted to
