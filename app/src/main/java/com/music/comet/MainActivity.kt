@@ -152,6 +152,7 @@ import com.music.comet.data.innertube.InnertubeParser
 import com.music.comet.data.model.BrowseType
 import com.music.comet.data.model.HomeShelf
 import com.music.comet.data.model.LikeStatus
+import com.music.comet.data.model.MoodGenre
 import com.music.comet.data.model.PlaybackSourceType
 import com.music.comet.data.model.SearchFilter
 import com.music.comet.data.model.SearchResult
@@ -1722,6 +1723,27 @@ private fun CometApp(
             if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
             title,
         )
+    }
+    /**
+     * Tapping a mood pill on Home opens its Explore category page rather than
+     * immediately starting playback.
+     */
+    val openMoodInExplore: (TopPickMood, String) -> Unit = { mood, title ->
+        val exploreSections = (exploreState as? UiState.Success)?.data.orEmpty()
+        val category = exploreSections
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .firstOrNull { item ->
+                item.params == mood.params || item.title.equals(title, ignoreCase = true)
+            }
+            ?: MoodGenre(
+                title = title,
+                browseId = TopPickMood.CATEGORY_BROWSE_ID,
+                params = mood.params,
+            )
+        navigator.clear()
+        viewModel.openMoodGenre(category)
+        selectedTab = TAB_SEARCH
     }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {
@@ -3469,7 +3491,7 @@ private fun CometApp(
                                 listenerName = account?.name,
                                 // Neither shelf is drawn without its callback.
                                 onTopPickClick = openTopPick.takeUnless { hideTopPicks },
-                                onMoodClick = playMood.takeUnless { hideHomeMoods },
+                                onMoodClick = openMoodInExplore.takeUnless { hideHomeMoods },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,

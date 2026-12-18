@@ -482,10 +482,24 @@ private fun HomeTitle(
     }
 }
 
+private val HOME_MOOD_PILLS = listOf(
+    TopPickMood.CHILL,
+    TopPickMood.ENERGY,
+    TopPickMood.FEEL_GOOD,
+    TopPickMood.FOCUS,
+    TopPickMood.PARTY,
+    TopPickMood.FITNESS,
+    TopPickMood.SLEEP,
+    TopPickMood.LOVE,
+    TopPickMood.FEELING_BLUE,
+    TopPickMood.COMMUTING,
+    TopPickMood.GAMING,
+)
+
 /** Horizontal mood filter pills directly under the Home header. */
 @Composable
 private fun HomeMoodPillsRow(onMoodClick: (TopPickMood, String) -> Unit) {
-    val moods = remember { TopPickMood.entries.filter { it.isCoreMood } }
+    val moods = remember { HOME_MOOD_PILLS }
     ShelfRow(
         contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
