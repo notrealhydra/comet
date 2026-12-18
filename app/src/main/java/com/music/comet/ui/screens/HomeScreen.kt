@@ -220,6 +220,15 @@ fun HomeScreen(
                     )
                 }
             }
+            if (yourPlaylists.isNotEmpty()) {
+                item(key = "your-playlists-home") {
+                    YourPlaylistsQuickGrid(
+                        items = yourPlaylists,
+                        onItemClick = { item -> onItemClick(item, yourPlaylistsTitle) },
+                        onItemLongPress = onItemLongPress,
+                    )
+                }
+            }
             if (onTopPickClick != null) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
@@ -249,8 +258,6 @@ fun HomeScreen(
                     }
                     itemsIndexedShelves(
                         shelves = state.data,
-                        yourPlaylists = yourPlaylists,
-                        yourPlaylistsTitle = yourPlaylistsTitle,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
@@ -286,32 +293,103 @@ fun HomeScreen(
     }
 }
 
+/** Compact Spotify-style 2-column quick-access playlist tiles near the top of Home. */
+@Composable
+private fun YourPlaylistsQuickGrid(
+    items: List<ShelfItem>,
+    onItemClick: (ShelfItem) -> Unit,
+    onItemLongPress: ((ShelfItem) -> Unit)?,
+) {
+    val visibleItems = remember(items) { items.take(6) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(top = 4.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        visibleItems.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowItems.forEach { item ->
+                    val onLongClick = onItemLongPress?.let { handler -> { handler(item) } }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+                            .border(
+                                width = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .longPressMenuClickable(
+                                onClick = { onItemClick(item) },
+                                onLongClick = onLongClick,
+                            )
+                            .contextClick(onLongClick),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val art = item.thumbnailUrl?.artworkAt(ROW_ART_PX)
+                        if (art != null) {
+                            AsyncImage(
+                                model = art,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 16.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 10.dp),
+                        )
+                    }
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     shelves: List<HomeShelf>,
-    yourPlaylists: List<ShelfItem>,
-    yourPlaylistsTitle: String,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
 ) {
-    val firstListIndex = shelves.indexOfFirst { index ->
-        index.layout == ShelfLayout.LIST || index.title.equals(RECENTS_TITLE, ignoreCase = true)
-    }
-    var insertedYourPlaylists = false
-    if (yourPlaylists.isNotEmpty() && firstListIndex < 0) {
-        insertedYourPlaylists = true
-        item(key = "your-playlists-home") {
-            Shelf(
-                shelf = HomeShelf(title = yourPlaylistsTitle, items = yourPlaylists),
-                onItemClick = { item -> onItemClick(item, yourPlaylistsTitle) },
-                onItemLongPress = onItemLongPress,
-                currentSong = currentSong,
-                isPlaying = isPlaying,
-            )
-        }
-    }
     shelves.forEachIndexed { index, shelf ->
         item(key = shelf.title + index) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
@@ -331,18 +409,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                 Shelf(
                     shelf = shelf,
                     onItemClick = openItem,
-                    onItemLongPress = onItemLongPress,
-                    currentSong = currentSong,
-                    isPlaying = isPlaying,
-                )
-            }
-        }
-        if (!insertedYourPlaylists && yourPlaylists.isNotEmpty() && index == firstListIndex) {
-            insertedYourPlaylists = true
-            item(key = "your-playlists-home") {
-                Shelf(
-                    shelf = HomeShelf(title = yourPlaylistsTitle, items = yourPlaylists),
-                    onItemClick = { item -> onItemClick(item, yourPlaylistsTitle) },
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
