@@ -239,6 +239,10 @@ fun LibraryScreen(
         LibrarySort.TITLE_DESC -> org.jetbrains.compose.resources.stringResource(Res.string.sort_title_descending)
     }
 
+    val localPlaylistItems = remember(deviceItems) {
+        deviceItems.filter { it.browseId?.startsWith("local:playlist:") == true }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         PullToRefresh(
             refreshing = refreshing,
@@ -354,9 +358,6 @@ fun LibraryScreen(
                         LibraryFilterTab.SUBSCRIPTIONS -> "Subscriptions"
                     }
 
-                    val localPlaylistItems = remember(deviceItems) {
-                        deviceItems.filter { it.browseId?.startsWith("local:playlist:") == true }
-                    }
                     val rawShelvesForCount = (state as? UiState.Success)?.data?.shelves.orEmpty()
                     val activeCount = when {
                         !signedIn -> if (selectedFilter == LibraryFilterTab.PLAYLISTS) localPlaylistItems.size else null
