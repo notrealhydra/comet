@@ -3680,6 +3680,11 @@ private fun CometApp(
                                             }
                                         },
                                     ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.import_spotify),
+                                        drawableRes = R.drawable.spotify_logo,
+                                        onClick = { showSpotifyImportDialog = true },
+                                    ),
                                 ),
                                 hasMiniPlayer = player.song != null,
                                 onOpenSpotifyPlaylist = { playlist ->

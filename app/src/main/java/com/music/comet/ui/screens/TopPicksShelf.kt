@@ -179,12 +179,33 @@ internal fun TopPicksShelf(
                             onClipFound = { found -> hasClip[index] = found },
                         ),
                     ) {
+                        val itemFocus: () -> Float = {
+                            val info = rowState.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                            if (item == null || info.viewportEndOffset <= info.viewportStartOffset) {
+                                1f
+                            } else {
+                                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                                val itemCenter = item.offset + item.size / 2f
+                                val dist = abs(itemCenter - viewportCenter)
+                                val maxDist = item.size.toFloat().coerceAtLeast(1f)
+                                1f - (dist / maxDist).coerceIn(0f, 1f)
+                            }
+                        }
                         TopPickCard(
                             pick = pick,
                             listenerName = listenerName,
                             onClick = onClick,
                             onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
-                            modifier = Modifier.width(cardWidth),
+                            modifier = Modifier
+                                .width(cardWidth)
+                                .graphicsLayer {
+                                    val f = itemFocus()
+                                    val s = 0.94f + 0.06f * f
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = 0.72f + 0.28f * f
+                                },
                         )
                     }
                 }

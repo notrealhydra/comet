@@ -241,6 +241,7 @@ fun HomeScreen(
                         isPlaying = isPlaying,
                     )
                     if (loadingMore) feedMoreSkeleton()
+                    item(key = "home-bottom-spacer") { Spacer(Modifier.height(12.dp)) }
                 }
             }
         }
@@ -314,7 +315,7 @@ private fun RecentShelf(
     currentSong: Song?,
     isPlaying: Boolean,
 ) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 28.dp)) {
         SectionHeader(
             title = shelf.title,
             subtitle = shelf.subtitle,
@@ -339,8 +340,8 @@ private fun RecentShelf(
                             if (rowIndex < column.lastIndex) {
                                 HorizontalDivider(
                                     thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                    modifier = Modifier.padding(start = 60.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+                                    modifier = Modifier.padding(start = 64.dp),
                                 )
                             }
                         }
@@ -390,14 +391,6 @@ fun CompactTrackRow(
     isVideo: Boolean = false,
     showMoreButton: Boolean = true,
 ) {
-    val activeBg by animateColorAsState(
-        targetValue = if (isCurrent) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
-        } else {
-            Color.Transparent
-        },
-        label = "compactRowBg",
-    )
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent) {
             MaterialTheme.colorScheme.primary
@@ -409,14 +402,12 @@ fun CompactTrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(activeBg)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
-            .padding(vertical = 7.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.trackArtSize(48.dp, isVideo)) {
+        Box(Modifier.trackArtSize(50.dp, isVideo)) {
             AsyncImage(
                 model = thumbnailUrl.artworkAt(ROW_ART_PX),
                 contentDescription = null,
@@ -429,7 +420,7 @@ fun CompactTrackRow(
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -569,7 +560,7 @@ internal fun SectionHeader(
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
         modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp)
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 6.dp, bottom = 10.dp)
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -591,7 +582,7 @@ internal fun SectionHeader(
                 Text(
                     text = displaySubtitle.uppercase(Locale.ROOT),
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -884,7 +875,7 @@ fun VideoShelfCard(
         Text(
             text = item.title,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 14.5.sp,
+                fontSize = 14.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
@@ -898,8 +889,8 @@ fun VideoShelfCard(
             Text(
                 text = videoSubtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
                 ),
                 color = subtitleColor,
                 maxLines = 1,
@@ -1104,7 +1095,7 @@ internal fun ShelfCard(
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 14.5.sp,
+                    fontSize = 14.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -1120,8 +1111,8 @@ internal fun ShelfCard(
             Text(
                 text = displaySubtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

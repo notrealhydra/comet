@@ -11,12 +11,15 @@ import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -117,10 +120,11 @@ import com.music.comet.ui.components.librarySkeleton
  * track's rating off (see MainViewModel's `likeStatuses`); it just isn't a
  * second place to browse it.
  */
-/** Quick-access rounded pill button in the 2-column Library grid. */
+/** Quick-access rounded card button in the 2-column Library grid. */
 data class LibraryQuickAction(
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    val drawableRes: Int? = null,
     val onClick: () -> Unit,
 )
 
@@ -240,16 +244,6 @@ fun LibraryScreen(
                         }
                     }
 
-                    item(key = "filter-chips") {
-                        LibraryFilterChipsRow(
-                            selected = selectedFilter,
-                            onSelect = {
-                                selectedFilter = it
-                                sourceIndex = 0
-                            },
-                        )
-                    }
-
                     if (onOpenSpotifyPlaylist != null) {
                         item(key = "source-switcher") {
                             PillSegmentedControl(
@@ -262,9 +256,22 @@ fun LibraryScreen(
                                 modifier = Modifier.padding(
                                     start = PAGE_GUTTER,
                                     end = PAGE_GUTTER,
-                                    top = 4.dp,
-                                    bottom = 14.dp,
+                                    top = 8.dp,
+                                    bottom = 12.dp,
                                 ),
+                            )
+                        }
+                    }
+
+                    item(key = "filter-chips") {
+                        AnimatedVisibility(
+                            visible = sourceIndex == 0,
+                            enter = fadeIn(tween(160)) + expandVertically(tween(200, easing = FastOutSlowInEasing)),
+                            exit = fadeOut(tween(130)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
+                        ) {
+                            LibraryFilterChipsRow(
+                                selected = selectedFilter,
+                                onSelect = { selectedFilter = it },
                             )
                         }
                     }
@@ -309,7 +316,16 @@ fun LibraryScreen(
                     }
 
                     item(key = "section-controls") {
-                        Column(Modifier.padding(bottom = 12.dp)) {
+                        Column(Modifier.padding(bottom = 14.dp)) {
+                            if (quickActions.isNotEmpty() || links.isNotEmpty()) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                    modifier = Modifier
+                                        .padding(horizontal = PAGE_GUTTER)
+                                        .padding(bottom = 10.dp),
+                                )
+                            }
                             SectionHeader(title = sectionTitle)
                             Row(
                                 modifier = Modifier.padding(horizontal = PAGE_GUTTER),
@@ -319,11 +335,12 @@ fun LibraryScreen(
                                 Box {
                                     Row(
                                         modifier = Modifier
+                                            .height(34.dp)
                                             .scaleClickable(scaleDown = 0.96f) { sortMenuOpen = true }
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
-                                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.48f), CircleShape)
+                                            .padding(horizontal = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
@@ -499,6 +516,7 @@ fun LibraryScreen(
                     if (selectedFilter == LibraryFilterTab.ALL) {
                         item(key = "replay") { replay() }
                     }
+                    item(key = "library-bottom-spacer") { Spacer(Modifier.height(12.dp)) }
                 }
             }
         }
@@ -632,7 +650,7 @@ private fun LibraryQuickActionsGrid(actions: List<LibraryQuickAction>) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER)
-            .padding(bottom = 20.dp),
+            .padding(top = 4.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         actions.chunked(2).forEach { row ->
@@ -644,24 +662,37 @@ private fun LibraryQuickActionsGrid(actions: List<LibraryQuickAction>) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 50.dp)
                             .scaleClickable(scaleDown = 0.96f, onClick = action.onClick)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = action.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        val drawableId = action.drawableRes
+                        val icon = action.icon
+                        when {
+                            drawableId != null -> Icon(
+                                painter = androidx.compose.ui.res.painterResource(drawableId),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            icon != null -> Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = action.label,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
