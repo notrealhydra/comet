@@ -1290,7 +1290,7 @@ private fun CometApp(
     val currentPull = when (currentFeed) {
         MainViewModel.Feed.HOME -> homePull
         MainViewModel.Feed.LIBRARY -> libraryPull
-        null -> null
+        MainViewModel.Feed.EXPLORE, null -> null
     }
     val scrolled by remember(currentListState) {
         derivedStateOf {
@@ -3721,7 +3721,7 @@ private fun CometApp(
                                 deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
                                 quickActions = listOf(
                                     LibraryQuickAction(
-                                        label = stringResource(R.string.liked_music),
+                                        label = stringResource(R.string.auto_liked),
                                         icon = Icons.Rounded.FavoriteBorder,
                                         onClick = {
                                             val likedId = if (signedIn) {
@@ -3731,7 +3731,7 @@ private fun CometApp(
                                             }
                                             viewModel.openDetail(
                                                 browseId = likedId,
-                                                title = context.getString(R.string.liked_music),
+                                                title = context.getString(R.string.auto_liked),
                                             )
                                         },
                                     ),
