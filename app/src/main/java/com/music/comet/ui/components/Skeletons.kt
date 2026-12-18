@@ -147,18 +147,18 @@ fun LazyListScope.songListSkeleton(
 /** Reserved at the top of Play while Recents loads. */
 fun LazyListScope.recentlyPlayedSkeleton() {
     item(key = "skeleton:recently-played") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(Modifier.padding(bottom = 32.dp)) {
             RecentsHeaderSkeleton()
             BoxWithConstraints {
                 val columnWidth = trackColumnWidth(maxWidth)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     userScrollEnabled = false,
                 ) {
                     item {
                         Column(Modifier.width(columnWidth)) {
-                            repeat(4) { index -> CompactSongRowSkeleton(index) }
+                            repeat(3) { index -> CompactSongRowSkeleton(index) }
                         }
                     }
                 }
@@ -191,11 +191,11 @@ private fun RecentsHeaderSkeleton() {
  */
 @Composable
 fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: Dp = 12.dp) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 32.dp)) {
         SectionHeaderSkeleton(index = index)
         LazyRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             userScrollEnabled = false,
         ) {
             items(3) { card ->

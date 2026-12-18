@@ -133,18 +133,14 @@ import kotlin.math.sin
  * card leaves composition.
  */
 
-/** Width over height: Apple's cards are a 3:4 portrait. */
-private const val TOP_PICK_RATIO = 0.75f
+/** Width over height: hero card proportion matching the centered carousel. */
+private const val TOP_PICK_RATIO = 0.88f
 
-/** Share of the row a card takes, so the next one shows past it. */
-private const val TOP_PICK_FRACTION = 0.60f
+private val TOP_PICK_MAX_WIDTH = 360.dp
 
-/** Held back on a tablet, so a card doesn't blow up into a poster. */
-private val TOP_PICK_MAX_WIDTH = 280.dp
+private val TopPickShape = RoundedCornerShape(22.dp)
 
-private val TopPickShape = RoundedCornerShape(12.dp)
-
-private fun topPickWidth(available: Dp): Dp = minOf(available * TOP_PICK_FRACTION, TOP_PICK_MAX_WIDTH)
+private fun topPickWidth(available: Dp): Dp = (available - 64.dp).coerceIn(220.dp, TOP_PICK_MAX_WIDTH)
 
 @Composable
 internal fun TopPicksShelf(
@@ -155,7 +151,9 @@ internal fun TopPicksShelf(
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
 ) {
-    val rowState = rememberLazyListState()
+    val rowState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (picks.size >= 3) 1 else 0,
+    )
     // Which cards turned out to have a clip, by index, and which one plays.
     val hasClip = remember(picks) { mutableStateMapOf<Int, Boolean>() }
     var owner by remember(picks) { mutableIntStateOf(-1) }
@@ -165,31 +163,29 @@ internal fun TopPicksShelf(
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(stringResource(Res.string.top_picks_for_you))
-        BoxWithConstraints {
-            val cardWidth = topPickWidth(maxWidth)
-            PausedWhileScrolling(rowState) {
-                ShelfRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    state = rowState,
-                ) {
-                    itemsIndexed(picks, key = { index, pick -> "$index:${pick.kind}:${pick.title}" }) { index, pick ->
-                        CompositionLocalProvider(
-                            LocalClipSlot provides ClipSlot(
-                                mayPlay = index == owner,
-                                onClipFound = { found -> hasClip[index] = found },
-                            ),
-                        ) {
-                            TopPickCard(
-                                pick = pick,
-                                listenerName = listenerName,
-                                onClick = onClick,
-                                onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
-                                modifier = Modifier.width(cardWidth),
-                            )
-                        }
+    BoxWithConstraints(Modifier.padding(bottom = 24.dp)) {
+        val cardWidth = topPickWidth(maxWidth)
+        val sidePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(PAGE_GUTTER)
+        PausedWhileScrolling(rowState) {
+            ShelfRow(
+                contentPadding = PaddingValues(horizontal = sidePadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                state = rowState,
+            ) {
+                itemsIndexed(picks, key = { index, pick -> "$index:${pick.kind}:${pick.title}" }) { index, pick ->
+                    CompositionLocalProvider(
+                        LocalClipSlot provides ClipSlot(
+                            mayPlay = index == owner,
+                            onClipFound = { found -> hasClip[index] = found },
+                        ),
+                    ) {
+                        TopPickCard(
+                            pick = pick,
+                            listenerName = listenerName,
+                            onClick = onClick,
+                            onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
+                            modifier = Modifier.width(cardWidth),
+                        )
                     }
                 }
             }
@@ -197,24 +193,22 @@ internal fun TopPicksShelf(
     }
 }
 
-/** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
+/** Stands in for the hero carousel while it is being built, at the same size, so the feed doesn't jump. */
 fun LazyListScope.topPicksSkeleton() {
     item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 26.dp)) {
-            SectionHeaderSkeleton()
-            BoxWithConstraints {
-                val cardWidth = topPickWidth(maxWidth)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    userScrollEnabled = false,
-                ) {
-                    items(2) {
-                        ShimmerBox(
-                            modifier = Modifier.width(cardWidth).aspectRatio(TOP_PICK_RATIO),
-                            shape = TopPickShape,
-                        )
-                    }
+        BoxWithConstraints(Modifier.padding(bottom = 24.dp)) {
+            val cardWidth = topPickWidth(maxWidth)
+            val sidePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(PAGE_GUTTER)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = sidePadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                userScrollEnabled = false,
+            ) {
+                items(3) {
+                    ShimmerBox(
+                        modifier = Modifier.width(cardWidth).aspectRatio(TOP_PICK_RATIO),
+                        shape = TopPickShape,
+                    )
                 }
             }
         }
@@ -361,35 +355,30 @@ private fun TopPickCard(
 
 @Composable
 private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier) {
+    val secondaryLine = text.subtitle.ifBlank { text.eyebrow }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
     ) {
         Text(
-            text = text.eyebrow,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 16.sp),
-            color = eyebrowColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
             text = text.title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontSize = 22.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
             ),
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (text.subtitle.isNotBlank()) {
+        if (secondaryLine.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = text.subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 16.sp),
-                color = Color.White.copy(alpha = 0.86f),
-                maxLines = 2,
+                text = secondaryLine,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                color = Color.White.copy(alpha = 0.84f),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1548,11 +1537,11 @@ private fun spiral(path: Path, f: Frame) {
 @Composable
 internal fun FindYourMoodShelf(onClick: (TopPickMood, String) -> Unit, onShowAll: () -> Unit) {
     val rowState = rememberLazyListState()
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 32.dp)) {
         SectionHeader(stringResource(Res.string.find_your_mood), onShowAll = onShowAll)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             state = rowState,
         ) {
             items(TopPickMood.entries.filter { it.isCoreMood }, key = { it.name }) { mood ->

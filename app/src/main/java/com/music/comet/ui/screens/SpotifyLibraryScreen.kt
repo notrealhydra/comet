@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -102,49 +103,70 @@ fun SpotifyLibraryScreen(
             }
         }
         if (cookie.isBlank()) {
-            item {
-                Column(Modifier.padding(horizontal = 20.dp)) {
-                    Text(
-                        text = stringResource(R.string.spotify_connect_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = onOpenLogin) {
-                        Text(stringResource(R.string.spotify_sign_in))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onOpenTokenSetup) {
-                        Text(stringResource(R.string.spotify_use_spdc_token))
-                    }
-                }
-            }
+            spotifyConnectItems(onOpenLogin = onOpenLogin, onOpenTokenSetup = onOpenTokenSetup)
         } else {
-            if (loading) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
+            spotifyLoadedPlaylistItems(
+                loading = loading,
+                error = error,
+                playlists = playlists,
+                onOpenPlaylist = onOpenPlaylist,
+            )
+        }
+    }
+}
+
+internal fun LazyListScope.spotifyConnectItems(
+    onOpenLogin: () -> Unit,
+    onOpenTokenSetup: () -> Unit,
+) {
+    item(key = "spotify:connect") {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text(
+                text = stringResource(R.string.spotify_connect_subtitle),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onOpenLogin) {
+                Text(stringResource(R.string.spotify_sign_in))
             }
-            error?.let { message ->
-                item {
-                    Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            items(playlists, key = { it.id }) { item ->
-                LibraryRow(
-                    title = item.name,
-                    subtitle = item.owner.orEmpty(),
-                    imageUrl = item.imageUrl,
-                    onClick = { onOpenPlaylist(item) },
-                )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onOpenTokenSetup) {
+                Text(stringResource(R.string.spotify_use_spdc_token))
             }
         }
+    }
+}
+
+internal fun LazyListScope.spotifyLoadedPlaylistItems(
+    loading: Boolean,
+    error: String?,
+    playlists: List<SpotifyPlaylist>,
+    onOpenPlaylist: (SpotifyPlaylist) -> Unit,
+) {
+    if (loading) {
+        item(key = "spotify:loading") {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+    }
+    error?.let { message ->
+        item(key = "spotify:error") {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
+    }
+    items(playlists, key = { "sp:${it.id}" }) { item ->
+        LibraryRow(
+            title = item.name,
+            subtitle = item.owner.orEmpty(),
+            imageUrl = item.imageUrl,
+            onClick = { onOpenPlaylist(item) },
+        )
     }
 }
 

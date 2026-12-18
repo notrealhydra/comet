@@ -20,6 +20,7 @@ import com.music.comet.ui.components.PillSegmentedControl
 import com.music.comet.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,8 +34,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,15 +46,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NorthWest
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +70,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import coil3.compose.AsyncImage
 import com.music.comet.data.model.BrowseItem
 import com.music.comet.data.model.BrowseType
+import com.music.comet.data.model.MoodGenre
+import com.music.comet.data.model.MoodGenreSection
 import com.music.comet.data.model.ROW_ART_PX
 import com.music.comet.data.model.SearchFilter
 import com.music.comet.data.model.artworkAt
@@ -85,6 +88,8 @@ import com.music.comet.ui.components.ROW_DIVIDER_INSET
 import com.music.comet.ui.components.SearchField
 import com.music.comet.ui.components.SongRow
 import com.music.comet.ui.components.SearchPlayingBars
+import com.music.comet.ui.components.TopBarContentGap
+import com.music.comet.ui.components.TopBarContentHeight
 import com.music.comet.ui.components.thumbnailBorder
 import com.music.comet.ui.components.songListSkeleton
 import java.util.Locale
@@ -169,6 +174,12 @@ fun SearchScreen(
      * about the results, and the switcher would just push them down.
      */
     sourceSwitcher: (@Composable () -> Unit)? = null,
+    /** Moods & Genres browse grid shown beneath the empty search bar. */
+    exploreState: UiState<List<MoodGenreSection>>? = null,
+    onCategoryClick: ((MoodGenre) -> Unit)? = null,
+    onExploreRetry: (() -> Unit)? = null,
+    /** Bold "Search" heading aligned in the top bar band. */
+    showTitle: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -208,13 +219,31 @@ fun SearchScreen(
         }
     }
     Column(modifier = modifier.fillMaxSize()) {
-        // Search field and filter tabs stay fixed at the top, outside the
-        // scrolling list, so they're always reachable rather than scrolling
-        // away with the results or recent searches beneath them.
-        // The FrostedTopBar is visible on this tab (showing "Search"), so we
-        // clear it fully — status bar inset + bar height + breathing gap — so
-        // the search field sits cleanly below the bar instead of overlapping it.
-        Column(modifier = Modifier.padding(top = topPadding)) {
+        val headerTop = if (showTitle) {
+            (topPadding - TopBarContentHeight - TopBarContentGap).coerceAtLeast(0.dp)
+        } else {
+            topPadding
+        }
+        Column(modifier = Modifier.padding(top = headerTop)) {
+            if (showTitle) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = PAGE_GUTTER, end = 72.dp)
+                        .height(TopBarContentHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.search),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
             if (showField) {
                 SearchField(
                     query = query,
@@ -228,7 +257,7 @@ fun SearchScreen(
                     } else {
                         stringResource(Res.string.search_hint)
                     },
-                    modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp),
+                    modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp),
                 )
             }
             if (sourceSwitcher != null) {
@@ -237,7 +266,7 @@ fun SearchScreen(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                 ) {
-                    Box(Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp)) {
+                    Box(Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp)) {
                         sourceSwitcher()
                     }
                 }
@@ -258,70 +287,100 @@ fun SearchScreen(
             }
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-        ) {
-            when {
-                searchingLibrary || searchingAddons -> librarySearchResults(
-                    query = query.trim(),
-                    results = if (searchingAddons) addonResults else libraryResults,
-                    addons = searchingAddons,
-                    addonHistory = addonHistory,
-                    onAddonHistoryClick = onAddonHistoryClick,
-                    onAddonHistoryRemove = onAddonHistoryRemove,
-                    onAddonHistoryClear = onAddonHistoryClear,
-                    currentSong = currentSong,
-                    isPlaying = isPlaying,
-                    onSongClick = onLibrarySongClick,
-                    onSongLongPress = onSongLongPress,
-                    onSongSwipe = onSongSwipe,
-                    isBlocked = if (searchingAddons) isBlocked else { _ -> false },
-                    onBlockedSongClick = onBlockedSongClick,
-                )
-                suggesting -> {
-                    searchSuggestions(
-                        suggestions = suggestions,
-                        // Picking one is done typing, so the keyboard comes down
-                        // with it and the results get the whole screen.
-                        onClick = { term ->
-                            onSuggestionClick(term)
-                            focusManager.clearFocus()
-                        },
-                        onFill = onQueryChange,
-                    )
-                    if (showTypeahead) {
-                        searchTypeaheadDropdown(
-                            typeaheadResults = typeaheadResults,
-                            onSongClick = { song -> onTopResultPlay(song) },
-                            onSongLongPress = onTypeaheadLongPress,
-                            onSongSwipe = onSongSwipe,
-                            onBrowseClick = { item ->
-                                onBrowseClick(item)
-                            },
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                        )
-                    }
-                }
-                results == null -> if (history.isEmpty()) {
-                    item { MessageState(stringResource(Res.string.search_empty)) }
-                } else {
-                    recentSearches(
-                        history = history,
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val browseColumns = moodColumns(maxWidth)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = contentPadding.calculateBottomPadding()),
+            ) {
+                when {
+                    searchingLibrary || searchingAddons -> librarySearchResults(
+                        query = query.trim(),
+                        results = if (searchingAddons) addonResults else libraryResults,
+                        addons = searchingAddons,
+                        addonHistory = addonHistory,
+                        onAddonHistoryClick = onAddonHistoryClick,
+                        onAddonHistoryRemove = onAddonHistoryRemove,
+                        onAddonHistoryClear = onAddonHistoryClear,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
-                        onClick = onHistoryClick,
+                        onSongClick = onLibrarySongClick,
                         onSongLongPress = onSongLongPress,
-                        onRemove = onHistoryRemove,
-                        onClear = onHistoryClear,
                         onSongSwipe = onSongSwipe,
+                        isBlocked = if (searchingAddons) isBlocked else { _ -> false },
+                        onBlockedSongClick = onBlockedSongClick,
                     )
-                }
-                results is UiState.Loading -> songListSkeleton(circular = filter == SearchFilter.ARTISTS)
-                results is UiState.Error -> item { MessageState(results.message) }
-                results is UiState.Success -> {
+                    suggesting -> {
+                        searchSuggestions(
+                            suggestions = suggestions,
+                            // Picking one is done typing, so the keyboard comes down
+                            // with it and the results get the whole screen.
+                            onClick = { term ->
+                                onSuggestionClick(term)
+                                focusManager.clearFocus()
+                            },
+                            onFill = onQueryChange,
+                        )
+                        if (showTypeahead) {
+                            searchTypeaheadDropdown(
+                                typeaheadResults = typeaheadResults,
+                                onSongClick = { song -> onTopResultPlay(song) },
+                                onSongLongPress = onTypeaheadLongPress,
+                                onSongSwipe = onSongSwipe,
+                                onBrowseClick = { item ->
+                                    onBrowseClick(item)
+                                },
+                                currentSong = currentSong,
+                                isPlaying = isPlaying,
+                            )
+                        }
+                    }
+                    results == null && exploreState != null && onCategoryClick != null -> {
+                        if (history.isNotEmpty()) {
+                            item(key = "recent:chips") {
+                                RecentSearchChipsRow(
+                                    history = history,
+                                    onClick = onHistoryClick,
+                                    onClear = onHistoryClear,
+                                )
+                            }
+                        }
+                        when (exploreState) {
+                            UiState.Loading -> item(key = "explore:skeleton") {
+                                ExploreSkeletonRows(browseColumns)
+                            }
+                            is UiState.Error -> item(key = "explore:error") {
+                                MessageState(
+                                    exploreState.message,
+                                    actionLabel = stringResource(Res.string.retry),
+                                    onAction = onExploreRetry ?: {},
+                                )
+                            }
+                            is UiState.Success -> browseCategoriesGridRows(
+                                sections = exploreState.data,
+                                columns = browseColumns,
+                                onCategoryClick = onCategoryClick,
+                            )
+                        }
+                    }
+                    results == null -> if (history.isEmpty()) {
+                        item { MessageState(stringResource(Res.string.search_empty)) }
+                    } else {
+                        recentSearches(
+                            history = history,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            onClick = onHistoryClick,
+                            onSongLongPress = onSongLongPress,
+                            onRemove = onHistoryRemove,
+                            onClear = onHistoryClear,
+                            onSongSwipe = onSongSwipe,
+                        )
+                    }
+                    results is UiState.Loading -> songListSkeleton(circular = filter == SearchFilter.ARTISTS)
+                    results is UiState.Error -> item { MessageState(results.message) }
+                    results is UiState.Success -> {
                     val tracks = results.data
                         .mapNotNull { row -> when (row) {
                             is SearchResult.TopTrack -> row.song
@@ -394,7 +453,7 @@ fun SearchScreen(
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
                                     thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outline,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                                 )
                             }
                         }
@@ -407,6 +466,60 @@ fun SearchScreen(
                         )
                     }
                 }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentSearchChipsRow(
+    history: List<SearchHistoryEntity>,
+    onClick: (SearchHistoryEntity) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(Modifier.padding(bottom = 12.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(history.take(10), key = { "chip:${it.id}" }) { entity ->
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+                        .clickable { onClick(entity) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = entity.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            item(key = "chip:clear") {
+                Text(
+                    text = stringResource(Res.string.clear),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onClear)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                )
             }
         }
     }
@@ -498,7 +611,7 @@ private fun LazyListScope.librarySearchResults(
                     HorizontalDivider(
                         modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                     )
                 }
             }
@@ -519,15 +632,17 @@ private fun TopResultCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)
+            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             .longPressMenuClickable(onClick = onPlay, onLongClick = onLongPress)
-            .contextClick(onLongPress),
+            .contextClick(onLongPress)
+            .padding(14.dp),
     ) {
         Text(
             text = "Top result",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -535,18 +650,18 @@ private fun TopResultCard(
                 model = song.thumbnailUrl?.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.trackArtSize(72.dp, song.isVideo).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.trackArtSize(60.dp, song.isVideo).clip(RoundedCornerShape(10.dp)),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = song.artist,
                     style = MaterialTheme.typography.bodyMedium,
@@ -555,30 +670,19 @@ private fun TopResultCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            IconButton(onClick = onPlaylist, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = stringResource(Res.string.playlist_action),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             RowMoreButton(
                 onClick = onLongPress,
-                tint = MaterialTheme.colorScheme.onSurface,
-                iconSize = 24.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconSize = 20.dp,
             )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onPlay,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(Res.string.play))
-            }
-            OutlinedButton(
-                onClick = onPlaylist,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(Res.string.playlist_action))
-            }
         }
     }
 }

@@ -115,17 +115,15 @@ private val GESTURE_BAR_FLOOR = 15.dp
  * numbers are a pair: change one and the bar's height moves unless the other
  * moves against it.
  */
-internal val TAB_VERTICAL_PADDING = 6.5.dp
+internal val TAB_VERTICAL_PADDING = 7.dp
 
 /** The gap between a tab's glyph and its label, in both bars. */
-internal val TAB_ICON_LABEL_GAP = 1.dp
+internal val TAB_ICON_LABEL_GAP = 2.dp
 
 /**
- * A tab's glyph box. Apple's glyphs stand 21 to 24pt in a bar 61pt tall, a
- * larger share of it than these had at 25dp in 70; at 28 they come out at
- * Apple's sizes, and with the padding above the bar is 62dp.
+ * A tab's glyph box. Sized cleanly for a minimal 4-tab pill without feeling heavy.
  */
-internal val TAB_ICON_SIZE = 28.dp
+internal val TAB_ICON_SIZE = 24.dp
 
 /** A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. */
 @Composable
@@ -200,7 +198,7 @@ fun FloatingBottomBar(
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
 
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
-    val gapPx = with(density) { 6.dp.toPx() }
+    val gapPx = with(density) { 8.dp.toPx() }
     val n = tabs.size
 
     // With weight(1f) + spacedBy(gap):
@@ -335,7 +333,7 @@ fun FloatingBottomBar(
                         },
                     )
                 },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // A real glass pill samples whatever artwork is behind it, not the
@@ -351,7 +349,7 @@ fun FloatingBottomBar(
                     selected = index == selectedIndex,
                     glassSpec = glassSpec,
                     selectedTint = adaptiveTint,
-                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
+                    unselectedTint = adaptiveTint?.copy(alpha = 0.58f),
                     onClick = { onTabSelected(index) },
                     onActiveTabTap = onActiveTabTap,
                     modifier = Modifier.weight(1f),
@@ -376,7 +374,7 @@ private fun BottomBarItem(
     // The same spring the indicator rides, so the glyph arriving and the glass
     // arriving are one movement rather than two that nearly agree.
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 1f,
+        targetValue = if (selected) 1.05f else 1f,
         animationSpec = glassSpec,
         label = "tabScale",
     )

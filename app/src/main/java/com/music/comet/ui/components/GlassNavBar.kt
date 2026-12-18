@@ -123,7 +123,7 @@ fun GlassNavBar(
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val contentColor = glassContentColor()
     val selectedColor = contentColor
-    val unselectedColor = contentColor.copy(alpha = 0.65f)
+    val unselectedColor = contentColor.copy(alpha = 0.58f)
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held

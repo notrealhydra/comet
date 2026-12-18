@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,18 +106,24 @@ fun ExploreScreen(
                         MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                     }
                     is UiState.Success -> {
-                        // Moods and genres read as one grid; the server's
-                        // grouping only decides the order.
-                        val rows = state.data.flatMap(MoodGenreSection::items)
-                            .distinctBy { it.browseId to it.params }
-                            .chunked(columns)
-                        items(rows, key = { row -> row.first().let { "${it.browseId}|${it.params}" } }) { row ->
-                            MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
-                        }
+                        browseCategoriesGridRows(state.data, columns, onCategoryClick)
                     }
                 }
             }
         }
+    }
+}
+
+internal fun LazyListScope.browseCategoriesGridRows(
+    sections: List<MoodGenreSection>,
+    columns: Int,
+    onCategoryClick: (MoodGenre) -> Unit,
+) {
+    val rows = sections.flatMap(MoodGenreSection::items)
+        .distinctBy { it.browseId to it.params }
+        .chunked(columns)
+    items(rows, key = { row -> row.first().let { "cat:${it.browseId}|${it.params}" } }) { row ->
+        MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
     }
 }
 
@@ -145,7 +152,7 @@ private fun MoodGenreRow(
 }
 
 @Composable
-private fun MoodGenreCard(
+internal fun MoodGenreCard(
     item: MoodGenre,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -160,12 +167,8 @@ private fun MoodGenreCard(
 }
 
 /**
- * A solid stripe down the left and the category's cover filling the rest,
- * redrawn as a duotone of the stripe's colour so every card reads as one
- * tinted sleeve rather than a photo pasted onto a swatch.
- *
- * Only the artwork: the caller sizes, clips and makes it clickable, which is
- * how the TV app wraps the same sleeve in its own focus treatment.
+ * Full-bleed duotone artwork with a smooth horizontal gradient fade into the
+ * card's tone on the left and bold white title at the bottom-left.
  */
 @Composable
 fun MoodGenreSleeve(
@@ -177,9 +180,7 @@ fun MoodGenreSleeve(
     Box(modifier = modifier.background(tone.stripe)) {
         Box(
             Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .fillMaxWidth(1f - MOOD_STRIPE_FRACTION)
+                .fillMaxSize()
                 .background(tone.placeholder),
         ) {
             item.thumbnailUrl?.let { artwork ->
@@ -192,12 +193,26 @@ fun MoodGenreSleeve(
                 )
             }
         }
-        // Pale stripes (Energize's cream, Feel good's mint) would swallow
-        // white type; a soft shade under the title keeps it legible.
         Box(
             Modifier
                 .matchParentSize()
-                .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .24f), .62f to Color.Transparent)),
+                .background(
+                    Brush.horizontalGradient(
+                        0f to tone.stripe.copy(alpha = 0.96f),
+                        0.32f to tone.stripe.copy(alpha = 0.86f),
+                        0.78f to Color.Transparent,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.45f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.34f),
+                    ),
+                ),
         )
         Text(
             text = item.title,
@@ -209,7 +224,7 @@ fun MoodGenreSleeve(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.BottomStart)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         )
     }
@@ -263,9 +278,9 @@ private fun fallbackMoodColor(title: String): Color = when ((title.hashCode() an
 }
 
 /** Gap between mood cards, in both directions. */
-private val MOOD_SPACING = 12.dp
+private val MOOD_SPACING = 14.dp
 
-private val MOOD_CARD_SHAPE = RoundedCornerShape(18.dp)
+private val MOOD_CARD_SHAPE = RoundedCornerShape(14.dp)
 
 /** Width over height; a two-column phone row lands at about 100dp tall. */
 const val MOOD_CARD_ASPECT = 1.72f
@@ -284,13 +299,13 @@ private val MOOD_MIN_CARD_WIDTH = 220.dp
 
 private const val MOOD_MAX_COLUMNS = 6
 
-private fun moodColumns(available: Dp): Int {
+internal fun moodColumns(available: Dp): Int {
     val row = available - PAGE_GUTTER * 2
     return ((row + MOOD_SPACING) / (MOOD_MIN_CARD_WIDTH + MOOD_SPACING)).toInt().coerceIn(2, MOOD_MAX_COLUMNS)
 }
 
 @Composable
-private fun ExploreSkeletonRows(columns: Int) {
+internal fun ExploreSkeletonRows(columns: Int) {
     Column(Modifier.padding(horizontal = PAGE_GUTTER)) {
         repeat(6) {
             Row(

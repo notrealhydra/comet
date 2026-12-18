@@ -68,15 +68,22 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
 import com.music.comet.data.listentogether.ServerConnectionState
 import com.music.comet.ui.haptics.Haptic
@@ -226,9 +233,7 @@ import com.music.comet.playback.removeQueueItemWithUndo
 import com.music.comet.playback.removeQueueEntriesWithUndo
 import com.music.comet.playback.clearUserQueueWithUndo
 import com.music.comet.playback.undoQueueEdit
-import com.music.comet.playback.fromAutoplay
 import com.music.comet.playback.hasYouTubeOriginal
-import com.music.comet.playback.loadAutoplayTracks
 import com.music.comet.playback.playSongs
 import com.music.comet.playback.BoundedQueuePlanner
 import com.music.comet.playback.playBoundedContext
@@ -352,7 +357,6 @@ import com.music.comet.ui.player.LocalPlayerDock
 import com.music.comet.ui.player.PlayerDock
 import com.music.comet.ui.screens.DetailScreen
 import com.music.comet.ui.screens.sortedForDetail
-import com.music.comet.ui.screens.ExploreScreen
 import com.music.comet.ui.screens.LocalFolder
 import com.music.comet.ui.screens.LocalFolderState
 import com.music.comet.ui.screens.LocalFolderTab
@@ -366,8 +370,8 @@ import com.music.comet.data.toGroup
 import com.music.comet.data.settings.LibraryViewType
 import com.music.comet.data.settings.LocalMusicSort
 import com.music.comet.ui.screens.HomeScreen
-import com.music.comet.ui.screens.MixesScreen
 import com.music.comet.ui.screens.LibraryGridPage
+import com.music.comet.ui.screens.LibraryQuickAction
 import com.music.comet.ui.screens.LibraryScreen
 import com.music.comet.ui.screens.MoodGenrePlaylistsScreen
 import com.music.comet.ui.screens.SearchScreen
@@ -395,14 +399,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-/** A full first screen of a native YouTube Music radio before AutoPlay tops it up. */
 /** How much of an artist page's header scrolls away before the top fade begins. */
 private const val TOP_FADE_START = 0.55f
 
 /** How much of the header's height the fade takes to reach full strength. */
 private const val TOP_FADE_RAMP = 0.3f
-
-private const val INITIAL_RADIO_TRACKS = 24
 
 /** Duration of the smooth scroll-to-top animation in milliseconds. */
 private const val SCROLL_TO_TOP_DURATION_MS = 550
@@ -589,7 +590,8 @@ private fun CometApp(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // Explore loads the first time it's shown, not at launch beside Home.
     LaunchedEffect(selectedTab) {
-        if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
+        if (selectedTab !in 0..TAB_SEARCH) selectedTab = TAB_HOME
+        if (selectedTab == TAB_SEARCH) viewModel.onExploreShown()
     }
     /**
      * Whether the player's sheet is up. The player is always a full-screen
@@ -828,16 +830,9 @@ private fun CometApp(
     val autoplayEnabled = autoplayEnabledFor(partyState, autoplay)
     val partyServerStatus by ListenTogether.serverConnectionState.collectAsStateWithLifecycle()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
-    // Set each time the search tab is tapped, which SearchScreen uses as a
-    // signal to focus the input field.
     var searchFocusRequested by remember { mutableStateOf(false) }
-    val searchFieldFocus = remember { FocusRequester() }
-    // Invalidates an in-flight radio lookup when a later play request wins.
+    // Invalidates an in-flight queue lookup when a later play request wins.
     var playRequestGeneration by remember { mutableIntStateOf(0) }
-    // Starting radio from the item already playing must not replace that media
-    // item just to add UI metadata. This temporary label covers that seed; all
-    // following radio items carry radioName in their MediaItem extras.
-    var activeRadioSeed by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     // The modal player owns light status glyphs and its own contrast scrim.
     // Every other surface follows the theme; Replay's page and stories remain
@@ -927,7 +922,6 @@ private fun CometApp(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
-    val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
@@ -1261,35 +1255,27 @@ private fun CometApp(
     }
 
     val homeListState = rememberLazyListState()
-    val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
     val moodsGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
-    val mixesListState = rememberLazyListState()
     val currentListState = when (selectedTab) {
         TAB_HOME -> homeListState
-        TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
-        TAB_RADIO -> mixesListState
         TAB_LIBRARY -> libraryListState
-        else -> searchListState
+        else -> if (selectedMoodGenre == null) searchListState else moodGenreListState
     }
 
     // Pull-to-refresh: the drag lives with the feed, but the indicator is the
     // line under the top bar, so the state has to be visible to both.
     val homePull = rememberPullToRefreshState()
-    val explorePull = rememberPullToRefreshState()
     val libraryPull = rememberPullToRefreshState()
-    val mixesPull = rememberPullToRefreshState()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
         route != null || detail != null -> null
         selectedTab == TAB_HOME -> MainViewModel.Feed.HOME
-        selectedTab == TAB_EXPLORE -> MainViewModel.Feed.EXPLORE
         selectedTab == TAB_LIBRARY -> MainViewModel.Feed.LIBRARY
-        selectedTab == TAB_RADIO -> MainViewModel.Feed.MIXES
         else -> null
     }
     // The lead shelf is listening history, so opening Home after playing
@@ -1300,17 +1286,10 @@ private fun CometApp(
         // was last fetched is a change to exactly this page.
         if (currentFeed == MainViewModel.Feed.LIBRARY) viewModel.onLibraryShown()
     }
-    // Keyed on the account too: the mixes are one listener's, and a sign-in
-    // or switch while the page is open is a different set of them.
-    LaunchedEffect(currentFeed, signedIn, account) {
-        if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onMixesShown()
-    }
 
     val currentPull = when (currentFeed) {
         MainViewModel.Feed.HOME -> homePull
-        MainViewModel.Feed.EXPLORE -> explorePull
         MainViewModel.Feed.LIBRARY -> libraryPull
-        MainViewModel.Feed.MIXES -> mixesPull
         null -> null
     }
     val scrolled by remember(currentListState) {
@@ -1390,18 +1369,15 @@ private fun CometApp(
     val playLabel = stringResource(R.string.play)
     val exploreLabel = stringResource(R.string.explore)
     val libraryLabel = stringResource(R.string.library)
-    val radioLabel = stringResource(R.string.radio)
     val searchLabel = stringResource(R.string.search)
     val historyLabel = stringResource(R.string.history)
     val replayLabel = stringResource(R.string.replay)
     val queueLabel = stringResource(R.string.queue)
     val sharedLinkLabel = stringResource(R.string.shared_link)
     val openedFileLabel = stringResource(R.string.opened_file)
-    val tabs = remember(homeLabel, exploreLabel, radioLabel, libraryLabel, searchLabel) {
+    val tabs = remember(homeLabel, libraryLabel, searchLabel) {
         listOf(
             BottomTab(homeLabel, CometIcons.Home),
-            BottomTab(exploreLabel, CometIcons.TabExplore),
-            BottomTab(radioLabel, CometIcons.TabRadio),
             BottomTab(libraryLabel, CometIcons.TabLibrary),
             BottomTab(searchLabel, CometIcons.TabSearch),
         )
@@ -1592,7 +1568,6 @@ private fun CometApp(
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
-        activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -1661,7 +1636,6 @@ private fun CometApp(
         ) {
             optimisticVersionSong = null
         }
-        if (activeRadioSeed?.first != player.song?.videoId) activeRadioSeed = null
         if (keepVideoId != player.song?.videoId) keepVideoId = null
         if (player.song?.videoId != convertedAudioId) {
             convertedFromVideo = null
@@ -1676,15 +1650,14 @@ private fun CometApp(
     }
 
     /**
-     * A song picked on its own — off a home card or a search hit — starts a
-     * station rather than queueing the list it was shown in. Searching
-     * "Perfect" and tapping the top hit otherwise queues twenty covers and
-     * remixes of the same song. Album, artist and playlist pages keep [play],
-     * where the surrounding list *is* the thing the user asked for.
+     * A song picked on its own — off a home card or a search hit — plays on its
+     * own rather than queueing the list it was shown in. Searching "Perfect"
+     * and tapping the top hit otherwise queues twenty covers and remixes of the
+     * same song. Album, artist and playlist pages keep [play], where the
+     * surrounding list *is* the thing the user asked for.
      */
-    val playRadio: (Song, QueueSource) -> Unit = { song, source ->
+    val playSong: (Song, QueueSource) -> Unit = { song, source ->
         playRequestGeneration++
-        activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -1698,102 +1671,12 @@ private fun CometApp(
                 source = source,
             )
             c.playSongs(oneOffQueue, 0)
-            // Start radio in the mini-player; the user opens the full view by tapping it.
+            // Start playback in the mini-player; the user opens the full view by tapping it.
         }
     }
 
     /**
-     * Starts the explicit station offered by every song overflow menu.
-     *
-     * The related tracks come from YouTube Music's own RDAMVM watch queue.
-     * Loading happens before the player is touched so a failed request cannot
-     * destroy the queue already playing. Once ready, the whole old queue is
-     * replaced in one Media3 operation.
-     */
-    val startRadio: (Song) -> Unit = { song ->
-        val originalController = controller
-        if (originalController != null && !refusedByHost()) {
-            val request = ++playRequestGeneration
-            // Ignore AutoPlay's tail: it may legitimately grow while the
-            // request is in flight and does not mean the listener chose a
-            // different queue. A new album/song queue does.
-            val originalManualQueue = (0 until originalController.mediaItemCount)
-                .map { originalController.getMediaItemAt(it) }
-                .filterNot { it.fromAutoplay }
-                .map { it.mediaId }
-            scope.launch {
-                val seed = song.copy(
-                    radioName = song.title,
-                    playbackSource = song.title,
-                    playbackSourceType = PlaybackSourceType.SHARED_LINK,
-                    playbackSourceId = song.videoId,
-                )
-                val related = loadAutoplayTracks(
-                    existing = listOf(seed),
-                    seedSong = seed,
-                    limit = INITIAL_RADIO_TRACKS,
-                ).getOrElse {
-                    if (request == playRequestGeneration) {
-                        Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-                if (related.isEmpty()) {
-                    if (request == playRequestGeneration) {
-                        Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-                val activeController = controller
-                val activeManualQueue = (0 until activeController.mediaItemCount)
-                    .map { activeController.getMediaItemAt(it) }
-                    .filterNot { it.fromAutoplay }
-                    .map { it.mediaId }
-                if (request != playRequestGeneration || activeManualQueue != originalManualQueue) {
-                    return@launch
-                }
-                // Cancel any armed crossfade/AutoPlay work and erase the old
-                // cold-start snapshot before the visible queue is replaced.
-                activeController.beginRadioQueue()
-                val currentIndex = activeController.currentMediaItemIndex
-                val currentItem = activeController.currentMediaItem
-                if (currentIndex >= 0 && currentItem?.mediaId == song.videoId) {
-                    // Keep the current MediaItem itself untouched. Replacing it,
-                    // even with the same song, reparses the source at position
-                    // zero and audibly stops/restarts the track.
-                    // Station first, old tail after: removing first leaves the
-                    // current track briefly last, and AutoPlay answers that by
-                    // appending this same radio a second time.
-                    activeController.addMediaItems(currentIndex + 1, related.map { it.toMediaItem() })
-                    val oldTail = currentIndex + 1 + related.size
-                    if (oldTail < activeController.mediaItemCount) {
-                        activeController.removeMediaItems(oldTail, activeController.mediaItemCount)
-                    }
-                    if (currentIndex > 0) activeController.removeMediaItems(0, currentIndex)
-                    activeRadioSeed = song.videoId to song.title
-                } else {
-                    activeRadioSeed = null
-                    activeController.playSongs(listOf(seed) + related, 0)
-                }
-                // Make this station — never the queue from before it — what a
-                // fresh process restores, even if it is killed immediately.
-                activeController.commitRadioQueue()
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.radio_started, song.title),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
-    }
-    /**
-     * A Top Picks card: opens the release, or starts the station behind it.
-     *
-     * A station is YouTube Music's own queue for it — the Supermix, the
-     * artist's Mix, a mood playlist's radio — fetched only now, on the tap,
-     * and loaded before the player is touched so a failed request leaves the
-     * current queue playing. It then replaces the queue the way [startRadio]
-     * does, and AutoPlay carries it on past its last track.
+     * A Top Picks card: opens the release, or starts the curated queue behind it.
      */
     val openTopPick: (TopPick, String) -> Unit = { pick, label ->
         val browseId = pick.browseId
@@ -1817,13 +1700,11 @@ private fun CometApp(
                 val sourceId = pick.watch?.playlistId ?: pick.mood?.name
                 val station = songs.map {
                     it.copy(
-                        radioName = label,
                         playbackSource = label,
                         playbackSourceType = PlaybackSourceType.HOME,
                         playbackSourceId = sourceId,
                     )
                 }
-                activeRadioSeed = null
                 activeController.beginRadioQueue()
                 activeController.playSongs(station, 0)
                 activeController.commitRadioQueue()
@@ -2066,9 +1947,9 @@ private fun CometApp(
                     ).show()
                 } else {
                     // A link is one song named on purpose, which is exactly the
-                    // case [playRadio] exists for: play it and let AutoPlay
+                    // case [playSong] exists for: play it and let AutoPlay
                     // carry on, rather than queueing something around it.
-                    playRadio(
+                    playSong(
                         song,
                         QueueSource(sharedLinkLabel, PlaybackSourceType.SHARED_LINK, song.videoId),
                     )
@@ -2087,7 +1968,7 @@ private fun CometApp(
                 }
                 val top = songs?.firstOrNull()?.song
                 if (top != null) {
-                    playRadio(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                    playSong(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
                 } else {
                     // Either the link was a search to look at, or "play X"
                     // found nothing to start — and the results are a better
@@ -2621,17 +2502,7 @@ private fun CometApp(
             it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
             it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
         } ?: song
-        val displayedSong = activeRadioSeed
-            ?.takeIf { (videoId, _) -> effectiveSong.radioName == null && videoId == effectiveSong.videoId }
-            ?.let { (videoId, name) ->
-                effectiveSong.copy(
-                    radioName = name,
-                    playbackSource = name,
-                    playbackSourceType = PlaybackSourceType.SHARED_LINK,
-                    playbackSourceId = videoId,
-                )
-            }
-            ?: effectiveSong
+        val displayedSong = effectiveSong
         val playedBy = partyState
             .takeIf {
                 it.inParty && it.playback.track?.videoId == displayedSong.videoId
@@ -2903,7 +2774,7 @@ private fun CometApp(
                         replayLandingPage = ReplayStoryPage.INTRO
                         navigator.push(AppRoute.Replay)
                     }
-                    PlaybackSourceType.EXPLORE -> selectedTab = TAB_EXPLORE
+                    PlaybackSourceType.EXPLORE -> selectedTab = TAB_SEARCH
                     PlaybackSourceType.SHARED_LINK -> {
                         val id = sourceId ?: return@openSource
                         context.startActivity(
@@ -3153,7 +3024,7 @@ private fun CometApp(
                                 // rather than queueing the chart it was on — the
                                 // same reading [playRadio] makes of a search hit.
                                 onPlaySong = { song ->
-                                    playRadio(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY))
+                                    playSong(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY))
                                 },
                                 // Pushed over Replay, so back returns to it.
                                 onOpenArtist = { id, name ->
@@ -3478,7 +3349,7 @@ private fun CometApp(
                                     val video = shelfSong(item)?.takeIf { item.browseId == null }
                                     if (video != null) {
                                         // An artist's Videos shelf plays, from the page it is on.
-                                        playRadio(video, QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId))
+                                        playSong(video, QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId))
                                     } else {
                                         item.browseId?.let { id ->
                                             viewModel.openDetail(
@@ -3562,7 +3433,7 @@ private fun CometApp(
                                 listState = homeListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
-                                title = stringResource(R.string.listen_now),
+                                title = stringResource(R.string.app_name),
                                 signedIn = signedIn,
                                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                 onItemClick = { item, shelfTitle ->
@@ -3572,7 +3443,7 @@ private fun CometApp(
                                     // property declared in another module.
                                     val browseId = item.browseId
                                     when {
-                                        song != null -> playRadio(
+                                        song != null -> playSong(
                                             song,
                                             QueueSource(shelfTitle, PlaybackSourceType.HOME),
                                         )
@@ -3617,14 +3488,14 @@ private fun CometApp(
                                     }
                                 },
                             )
-                            TAB_EXPLORE -> selectedMoodGenre?.let { category ->
+                            TAB_SEARCH -> selectedMoodGenre?.let { category ->
                                 MoodGenrePlaylistsScreen(
                                     title = category.title,
                                     state = moodGenreShelves,
                                     listState = moodGenreListState,
                                     onItemClick = { item ->
                                         item.videoId?.let { videoId ->
-                                            playRadio(
+                                            playSong(
                                                 Song(
                                                     videoId = videoId,
                                                     title = item.title,
@@ -3650,17 +3521,7 @@ private fun CometApp(
                                     onRetry = { viewModel.openMoodGenre(category) },
                                     contentPadding = listPadding,
                                 )
-                            } ?: ExploreScreen(
-                                state = exploreState,
-                                listState = exploreListState,
-                                onCategoryClick = viewModel::openMoodGenre,
-                                onRetry = viewModel::loadExplore,
-                                refreshing = MainViewModel.Feed.EXPLORE in refreshing,
-                                onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
-                                pullState = explorePull,
-                                contentPadding = listPadding,
-                            )
-                            TAB_SEARCH -> SearchScreen(
+                            } ?: SearchScreen(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 filter = filter,
@@ -3674,8 +3535,6 @@ private fun CometApp(
                                 scrollResetTrigger = searchScrollReset,
                                 focusRequested = searchFocusRequested,
                                 onFocusHandled = { searchFocusRequested = false },
-                                // Search hits are alternatives to each other, not a running
-                                // order — play the one tapped and build a station from it.
                                 onSongClick = { songs, index ->
                                     songs.getOrNull(index)?.let { song ->
                                         viewModel.recordEntity(SearchHistoryEntity(
@@ -3685,7 +3544,7 @@ private fun CometApp(
                                             artworkUrl = song.thumbnailUrl,
                                             entityType = EntityType.TRACK,
                                         ))
-                                        playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                        playSong(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
                                     }
                                 },
                                 onSongLongPress = openSongMenu,
@@ -3698,7 +3557,7 @@ private fun CometApp(
                                         artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
-                                    playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                    playSong(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
                                 },
                                 onTopResultPlaylist = { song ->
                                     viewModel.recordEntity(SearchHistoryEntity(
@@ -3733,8 +3592,6 @@ private fun CometApp(
                                     )
                                 },
                                 onBrowseLongPress = { item ->
-                                    // A search row does say what it is, so its own type is
-                                    // better than what the browse id can be read to mean.
                                     if (item.type != BrowseType.ARTIST) {
                                         openBrowseMenu(
                                             BrowseTarget(
@@ -3752,17 +3609,11 @@ private fun CometApp(
                                 suggestions = searchSuggestions,
                                 typeaheadResults = viewModel.typeaheadResults.collectAsStateWithLifecycle().value,
                                 onSubmit = viewModel::submitSearch,
-                                // Suggestions land in search history via searchFor → recordSearch.
-                                // History items (onHistoryClick) navigate/play without re-logging.
                                 onSuggestionClick = viewModel::searchFor,
                                 onHistoryClick = { entity ->
-                                    // Tap a history entity: navigate to it or play it directly.
-                                    // Do NOT recordEntity here — tapping an existing history item
-                                    // must not update its timestamp and push it to the top.
                                     when (entity.entityType) {
                                         EntityType.TRACK -> {
-                                            // Play the track by its video id
-                                            playRadio(
+                                            playSong(
                                                 com.music.comet.data.model.Song(
                                                     videoId = entity.id,
                                                     title = entity.title,
@@ -3786,14 +3637,8 @@ private fun CometApp(
                                 onHistoryClear = viewModel::clearSearchHistory,
                                 onTypeaheadLongPress = openSongMenu,
                                 contentPadding = listPadding,
-                                // Snug under the bar rather than a page's breathing
-                                // gap below it: the field is in the bar (see the bar's
-                                // accessory), so what comes next is the field's own
-                                // suggestions and filters, and a gap reads as a break.
-                                topPadding = topBarHeight() + 4.dp,
-                                showField = false,
-                                // The settings page's own two-state selector, so the
-                                // app has one look for "pick one of these".
+                                topPadding = topBarContentPadding(),
+                                showField = true,
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
@@ -3814,15 +3659,13 @@ private fun CometApp(
                                     !SourceRegistry.permitsForPlayback(configId, addonCeiling)
                                 },
                                 onBlockedSongClick = { song -> blockedAddonSong = song },
-                                addonHistory =viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
+                                addonHistory = viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
                                 onAddonHistoryClick = { term ->
                                     viewModel.onQueryChange(term)
                                     viewModel.submitSearch()
                                 },
                                 onAddonHistoryRemove = viewModel::removeAddonSearch,
                                 onAddonHistoryClear = viewModel::clearAddonSearchHistory,
-                                // The same queue opening the Local Music folder and
-                                // tapping the row there would give.
                                 onLibrarySongClick = { songs, index ->
                                     playFrom(
                                         songs,
@@ -3842,41 +3685,16 @@ private fun CometApp(
                                         },
                                     )
                                 },
-                            )
-                            TAB_RADIO -> MixesScreen(
-                                title = radioLabel,
-                                state = mixesState,
-                                signedIn = signedIn,
-                                listState = mixesListState,
-                                // A mix opens as the playlist it is, as its card
-                                // does on Home and in the web player.
-                                onItemClick = { item ->
-                                    item.browseId?.let { browseId ->
-                                        viewModel.openDetail(
-                                            browseId = browseId,
-                                            title = item.title,
-                                            subtitle = item.subtitle,
-                                            thumbnailUrl = item.thumbnailUrl,
-                                        )
-                                    }
-                                },
-                                onItemLongPress = onShelfLongPress,
-                                onRetry = viewModel::loadMixes,
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                                refreshing = MainViewModel.Feed.MIXES in refreshing,
-                                onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
-                                pullState = mixesPull,
-                                contentPadding = listPadding,
+                                exploreState = exploreState,
+                                onCategoryClick = viewModel::openMoodGenre,
+                                onExploreRetry = viewModel::loadExplore,
+                                showTitle = true,
                             )
                             else -> LibraryScreen(
                                 signedIn = signedIn,
                                 state = libraryState,
                                 listState = libraryListState,
                                 onShelfItemClick = onLibraryItemClick,
-                                // Every shelf here has a menu behind it now — the account's
-                                // own playlists get rename and delete on top of what a saved
-                                // album or a Liked Music card gets. Holding an artist still
-                                // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -3901,6 +3719,113 @@ private fun CometApp(
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
                                 deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                quickActions = listOf(
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.liked_music),
+                                        icon = Icons.Rounded.FavoriteBorder,
+                                        onClick = {
+                                            val likedId = if (signedIn) {
+                                                YtMusicRepository.LIKED_MUSIC
+                                            } else {
+                                                OfflinePlaylists.PREFIX + OfflinePlaylists.LIKED_ID
+                                            }
+                                            viewModel.openDetail(
+                                                browseId = likedId,
+                                                title = context.getString(R.string.liked_music),
+                                            )
+                                        },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.downloaded),
+                                        icon = Icons.Rounded.CheckCircleOutline,
+                                        onClick = {
+                                            if (!LocalMediaRepository.hasStoragePermission(context)) {
+                                                mediaPermissionLauncher.launch(mediaPermission)
+                                            }
+                                            viewModel.openDetail(
+                                                browseId = "local:downloads",
+                                                title = context.getString(R.string.downloads),
+                                            )
+                                        },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.cached_songs),
+                                        icon = Icons.Rounded.Cached,
+                                        onClick = {
+                                            viewModel.openDetail(
+                                                browseId = CACHE_FOLDER_BROWSE_ID,
+                                                title = context.getString(R.string.cached_songs),
+                                            )
+                                        },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.local_music),
+                                        icon = Icons.Rounded.Folder,
+                                        onClick = {
+                                            if (!LocalMediaRepository.hasStoragePermission(context)) {
+                                                mediaPermissionLauncher.launch(mediaPermission)
+                                            }
+                                            viewModel.openDetail(
+                                                browseId = "local:all",
+                                                title = context.getString(R.string.local_music),
+                                            )
+                                        },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.history),
+                                        icon = Icons.Rounded.History,
+                                        onClick = {
+                                            navigator.push(AppRoute.History)
+                                            viewModel.loadHistory()
+                                        },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.replay),
+                                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                                        onClick = {
+                                            replayLandingPage = ReplayStoryPage.INTRO
+                                            navigator.push(AppRoute.Replay)
+                                        },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = stringResource(R.string.listen_together),
+                                        icon = Icons.Rounded.Groups,
+                                        onClick = { navigator.push(AppRoute.ListenTogether) },
+                                    ),
+                                    LibraryQuickAction(
+                                        label = when {
+                                            webdavUrl.isNotBlank() -> stringResource(R.string.webdav)
+                                            smbHost.isNotBlank() -> stringResource(R.string.smb)
+                                            else -> stringResource(R.string.sources)
+                                        },
+                                        icon = Icons.Rounded.Cloud,
+                                        onClick = {
+                                            when {
+                                                webdavUrl.isNotBlank() -> viewModel.openDetail(
+                                                    browseId = com.music.comet.data.webdav.WebDavConfig.BROWSE_ID,
+                                                    title = context.getString(R.string.webdav),
+                                                )
+                                                smbHost.isNotBlank() -> viewModel.openDetail(
+                                                    browseId = com.music.comet.data.smb.SmbConfig.BROWSE_ID,
+                                                    title = context.getString(R.string.smb),
+                                                )
+                                                else -> navigator.push(AppRoute.Sources)
+                                            }
+                                        },
+                                    ),
+                                ),
+                                hasMiniPlayer = player.song != null,
+                                onOpenSpotifyPlaylist = { playlist ->
+                                    viewModel.openDetail(
+                                        browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
+                                        title = playlist.name,
+                                        subtitle = playlist.owner ?: context.getString(R.string.spotify),
+                                        thumbnailUrl = playlist.imageUrl,
+                                        type = BrowseType.PLAYLIST,
+                                    )
+                                },
+                                onOpenSpotifyLogin = { showSpotifyLogin = true },
+                                onOpenSpotifyTokenSetup = { showSpotifyCanvasAuth = true },
                             )
                         }
                     }
@@ -3947,16 +3872,11 @@ private fun CometApp(
                 // bar, and either across them would only muddy them. It comes in as
                 // the page scrolls past that header, when content starts passing
                 // under the bar and needs the cover.
-                //
-                // Home's wordmark sits up there too, lifted under the bar by
-                // HOME_TITLE_LIFT, and at rest the fade washed it out. It is held
-                // off the same way, from the first pixel of scroll rather than
-                // partway through, since the wordmark is the top of its heading.
                 val artistListState = detail
                     ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
-                val homeHeadingVisible = route == null && detail == null && selectedTab == TAB_HOME
-                val headerListState = artistListState ?: homeListState.takeIf { homeHeadingVisible }
+                val rootTabHeaderVisible = route == null && detail == null && selectedMoodGenre == null
+                val headerListState = artistListState ?: currentListState.takeIf { rootTabHeaderVisible }
                 val fadeStart = if (artistListState != null) TOP_FADE_START else 0f
                 val fadeRamp = if (artistListState != null) TOP_FADE_RAMP else 1f
                 val topFadeAlpha by remember(headerListState, fadeStart, fadeRamp) {
@@ -4013,7 +3933,7 @@ private fun CometApp(
                             detail != null && detailActiveShelf != null -> detailActiveShelf.title.orEmpty()
                             detail != null -> detail.title
                             selectedMoodGenre != null -> selectedMoodGenre?.title.orEmpty()
-                            else -> tabs[selectedTab].let {
+                            else -> tabs.getOrElse(selectedTab) { tabs.first() }.let {
                                 if (it.label == "Play") stringResource(R.string.listen_now) else it.label
                             }
                         }
@@ -4047,39 +3967,7 @@ private fun CometApp(
                         else -> null
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
-                    // Only on the Search tab itself, not on anything pushed over it.
-                    accessory = if (
-                        selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-                    ) {
-                        {
-                            // The search field lives up here in the bar, beside the
-                            // account photo, so it answers the nav bar's Search tap
-                            // itself: focus and keyboard, the way the page used to.
-                            val keyboard = LocalSoftwareKeyboardController.current
-                            LaunchedEffect(searchFocusRequested) {
-                                if (searchFocusRequested) {
-                                    searchFieldFocus.requestFocus()
-                                    keyboard?.show()
-                                    searchFocusRequested = false
-                                }
-                            }
-                            SearchField(
-                                query = query,
-                                onQueryChange = viewModel::onQueryChange,
-                                onSubmit = viewModel::submitSearch,
-                                focusRequester = searchFieldFocus,
-                                placeholder = org.jetbrains.compose.resources.stringResource(
-                                    if (searchSource == SearchSource.LIBRARY) {
-                                        SharedRes.string.search_library_hint
-                                    } else if (searchSource == SearchSource.ADDONS) {
-                                        SharedRes.string.search_addons_hint
-                                    } else {
-                                        SharedRes.string.search_hint
-                                    },
-                                ),
-                            )
-                        }
-                    } else null,
+                    accessory = null,
                     actions = {
                         // This is intentionally scoped to Listen together: the
                         // round-trip time is meaningful while coordinating a
@@ -4161,10 +4049,9 @@ private fun CometApp(
                         // None on Settings or the pages opened from it: those are
                         // about the account, and the photo would only reopen them.
                         if (!(route != null && AppRoute.Settings in navigator)) {
-                            // Left of the account photo, and only on Library itself:
-                            // a history is a record of what was played, which reads
-                            // as that tab's business rather than every tab's.
-                            if (route == null && detail == null && selectedTab == TAB_LIBRARY) {
+                            if (route == null && detail == null && selectedMoodGenre == null &&
+                                (selectedTab == TAB_HOME || selectedTab == TAB_LIBRARY)
+                            ) {
                                 IconButton(
                                     onClick = {
                                         navigator.push(AppRoute.History)
@@ -4174,6 +4061,27 @@ private fun CometApp(
                                     Icon(
                                         Icons.Rounded.History,
                                         contentDescription = stringResource(R.string.listening_history),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        replayLandingPage = ReplayStoryPage.INTRO
+                                        navigator.push(AppRoute.Replay)
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.TrendingUp,
+                                        contentDescription = stringResource(R.string.replay),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { navigator.push(AppRoute.ListenTogether) },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Groups,
+                                        contentDescription = stringResource(R.string.listen_together),
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
@@ -4362,22 +4270,18 @@ private fun CometApp(
                     viewModel.closeMoodGenre()
                     selectedTab = index
 
-                    // Every search tab tap resets the field, focuses it, and opens
-                    // the keyboard through SearchScreen's focus request.
                     if (index == TAB_SEARCH) {
                         viewModel.onQueryChange("")
-                        searchFocusRequested = true
                     }
                 }
 
                 val haptics = rememberHaptics()
                 val scrollScope = rememberCoroutineScope()
                 var scrollJob by remember { mutableStateOf<Job?>(null) }
-                /** Scroll the current tab's list back to top when the active tab is tapped (excludes Search). */
+                /** Scroll the current tab's list back to top when the active tab is tapped. */
                 val onActiveTabTap: () -> Unit = fun() {
                     // Capture overlay state at tap time, before any navigation handler clears it.
                     if (route != null || detail != null || selectedMoodGenre != null) return
-                    if (selectedTab == TAB_SEARCH) return
                     haptics.play(Haptic.Select)
                     scrollJob?.cancel()
                     scrollJob = scrollScope.launch {
@@ -4679,7 +4583,6 @@ private fun CometApp(
                 likeStatus = likeStatusOf(song),
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = { startRadio(song); songActions = null },
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".
@@ -6619,10 +6522,8 @@ private object PlayerSheetShape : Shape {
 }
 
 private const val TAB_HOME = 0
-private const val TAB_EXPLORE = 1
-private const val TAB_RADIO = 2
-private const val TAB_LIBRARY = 3
-private const val TAB_SEARCH = 4
+private const val TAB_LIBRARY = 1
+private const val TAB_SEARCH = 2
 
 /**
  * Smoothly scroll a LazyList back to the top with eased deceleration.

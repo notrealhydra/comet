@@ -234,7 +234,6 @@ const val ACTION_TOGGLE_FAVORITE = "com.music.comet.action.TOGGLE_FAVORITE"
 const val ACTION_TOGGLE_SHUFFLE = "com.music.comet.action.TOGGLE_SHUFFLE"
 
 /** Session actions exposed to Android Auto for the track that is playing. */
-const val ACTION_START_STATION = "com.music.comet.action.START_STATION"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.comet.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.comet.action.SWAP_TO_VERSION"
 
@@ -290,9 +289,6 @@ const val EXTRA_QUEUE_MOVE_MEDIA = "bitchord.queueMove.media"
  */
 const val ACTION_QUEUE_REPLAY_HISTORY = "com.music.comet.action.QUEUE_REPLAY_HISTORY"
 
-/** A full first page for an explicitly requested station. */
-private const val INITIAL_STATION_TRACKS = 24
-
 /**
  * How long a version switch will sit on a not-yet-downloaded opening before
  * it gives up on the head — [com.music.comet.playback.AudioCache.awaitAnalysisHead]
@@ -315,11 +311,6 @@ private const val ALIGNMENT_HEAD_TIMEOUT_MS = 20_000L
  * second.
  */
 private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 30_000L
-
-private fun Song.canStartStation(): Boolean =
-    videoId.isNotBlank() &&
-        !videoId.startsWith("content://") &&
-        !videoId.startsWith("file://")
 
 /**
  * Background playback via Media3. A [MediaLibraryService] gives us the media
@@ -861,7 +852,6 @@ class PlaybackService : MediaLibraryService() {
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
-    private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     private val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
@@ -928,7 +918,6 @@ class PlaybackService : MediaLibraryService() {
     private var queueUndoMutationSettled: CompletableDeferred<Unit>? = null
 
     private var favoriteActionJob: Job? = null
-    private var stationActionJob: Job? = null
     private var autoplayLoadJob: Job? = null
     /** Rate limit for listener-requested retries; automatic upgrades do not touch it. */
     private val manualUpgradeThrottle = ManualUpgradeThrottle(MANUAL_UPGRADE_COOLDOWN_MS)
@@ -2353,17 +2342,9 @@ class PlaybackService : MediaLibraryService() {
         return listOfNotNull(favorite, shuffle)
     }
 
-    /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
+    /** Adds Revert for controllers with room for it, e.g. Android Auto. */
     private fun carButtons(): List<CommandButton> {
         val current = player?.currentMediaItem?.toSong()
-        val station = current
-            ?.takeIf { it.canStartStation() }
-            ?.let {
-                CommandButton.Builder(CommandButton.ICON_RADIO)
-                    .setSessionCommand(startStationCommand)
-                    .setDisplayName(getString(R.string.start_radio))
-                    .build()
-            }
         val revert = current
             ?.takeIf {
                 it.hasYouTubeOriginal() &&
@@ -2376,7 +2357,7 @@ class PlaybackService : MediaLibraryService() {
                     .setDisplayName(getString(R.string.revert_to_original))
                     .build()
             }
-        return notificationButtons() + listOfNotNull(station, revert)
+        return notificationButtons() + listOfNotNull(revert)
     }
 
     /** Android Auto / Automotive controllers currently connected to the session. */
@@ -2402,62 +2383,6 @@ class PlaybackService : MediaLibraryService() {
         // session too, but only this per-controller call republishes the
         // platform playback state straight away.
         session.getMediaNotificationControllerInfo()?.let { session.setCustomLayout(it, buttons) }
-    }
-
-    /**
-     * Replaces everything around the current track with its YouTube Music
-     * radio. The playing item itself is retained, so asking from Android Auto
-     * does not restart the song or lose the current position.
-     */
-    private fun startStationFromSession() {
-        val originalPlayer = player ?: return
-        val currentItem = originalPlayer.currentMediaItem ?: return
-        val seed = currentItem.toSong().takeIf { it.canStartStation() } ?: return
-        val originalManualQueue = (0 until originalPlayer.mediaItemCount)
-            .map { originalPlayer.getMediaItemAt(it) }
-            .filterNot { it.fromAutoplay }
-            .map { it.mediaId }
-
-        stationActionJob?.cancel()
-        stationActionJob = scope.launch {
-            val radioSeed = seed.copy(radioName = seed.title)
-            val related = loadAutoplayTracks(
-                existing = listOf(radioSeed),
-                seedSong = radioSeed,
-                limit = INITIAL_STATION_TRACKS,
-            ).getOrElse {
-                TrackLog.w(
-                    "Comet",
-                    "Android Auto station failed: ${it.message}",
-                    about = seed.videoId,
-                )
-                return@launch
-            }
-            if (related.isEmpty()) return@launch
-
-            val activePlayer = player ?: return@launch
-            val activeManualQueue = (0 until activePlayer.mediaItemCount)
-                .map { activePlayer.getMediaItemAt(it) }
-                .filterNot { it.fromAutoplay }
-                .map { it.mediaId }
-            if (activePlayer.currentMediaItem?.mediaId != currentItem.mediaId ||
-                activeManualQueue != originalManualQueue
-            ) {
-                return@launch
-            }
-
-            beginRadioQueue()
-            val currentIndex = activePlayer.currentMediaItemIndex
-            // Station first, old tail after, so the current track is never
-            // briefly last and AutoPlay does not append this radio again.
-            activePlayer.addMediaItems(currentIndex + 1, related.map { it.toMediaItem() })
-            val oldTail = currentIndex + 1 + related.size
-            if (oldTail < activePlayer.mediaItemCount) {
-                activePlayer.removeMediaItems(oldTail, activePlayer.mediaItemCount)
-            }
-            if (currentIndex > 0) activePlayer.removeMediaItems(0, currentIndex)
-            saveQueueSnapshotImmediately(activePlayer)
-        }
     }
 
     private var versionSwapJob: Job? = null
@@ -9555,7 +9480,6 @@ class PlaybackService : MediaLibraryService() {
                 .add(clearBoundedContextCommand)
                 .add(autoplayCommand)
                 .add(shuffleCommand)
-                .add(startStationCommand)
                 .add(revertToOriginalCommand)
                 .add(swapToVersionCommand)
                 .add(beginRadioQueueCommand)
@@ -9638,7 +9562,6 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
-                ACTION_START_STATION -> startStationFromSession()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
