@@ -1034,6 +1034,26 @@ private fun CometApp(
             browseId = playlist.browseId,
         )
     }
+    val pinnedHomeIds by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+    val yourHomePlaylists = remember(localPlaylistItems, libraryState, pinnedHomeIds) {
+        val libraryPlaylists = (libraryState as? UiState.Success)
+            ?.data
+            ?.shelves
+            ?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }
+            ?.items
+            .orEmpty()
+        val orderedLibrary = if (pinnedHomeIds.isEmpty()) {
+            libraryPlaylists
+        } else {
+            val byId = libraryPlaylists.filter { it.browseId != null }.associateBy { it.browseId }
+            val pinned = pinnedHomeIds.mapNotNull { byId[it] }
+            val pinnedSet = pinned.toSet()
+            pinned + libraryPlaylists.filter { it !in pinnedSet }
+        }
+        (localPlaylistItems + orderedLibrary)
+            .distinctBy { it.browseId ?: it.title }
+            .take(8)
+    }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
     // playlist's own page and its card both carry the id under the
@@ -2867,6 +2887,14 @@ private fun CometApp(
                                     openSongMenu(song)
                                 },
                                 onSongSwipe = onSongSwipe,
+                                onPlayAll = { songs ->
+                                    QueueShuffle.disableForNextQueue()
+                                    playFrom(songs, 0, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
+                                },
+                                onShuffleAll = { songs ->
+                                    QueueShuffle.enableForNextQueue()
+                                    playFrom(songs, songs.indices.random(), QueueSource(historyLabel, PlaybackSourceType.HISTORY))
+                                },
                                 onRetry = viewModel::loadHistory,
                                 contentPadding = listPadding,
                             )
@@ -3327,7 +3355,13 @@ private fun CometApp(
                                 // Neither shelf is drawn without its callback.
                                 onTopPickClick = openTopPick.takeUnless { hideTopPicks },
                                 onMoodClick = openMoodInExplore.takeUnless { hideHomeMoods },
+                                onExploreClick = {
+                                    navigator.clear()
+                                    viewModel.closeMoodGenre()
+                                    selectedTab = TAB_SEARCH
+                                },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
+                                yourPlaylists = yourHomePlaylists,
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,

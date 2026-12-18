@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -84,6 +85,9 @@ import com.music.comet.ui.components.RowMoreButton
 import com.music.comet.ui.components.PullToRefresh
 import com.music.comet.ui.components.SHELF_CARD_WIDTH
 import com.music.comet.ui.components.scaleClickable
+import com.music.comet.ui.haptics.Haptic
+import com.music.comet.ui.haptics.rememberHaptics
+import com.music.comet.ui.components.songListSkeleton
 import com.music.comet.ui.components.VideoThumbnails
 import com.music.comet.ui.components.SearchPlayingBars
 import com.music.comet.ui.components.SignInBanner
@@ -154,6 +158,10 @@ fun HomeScreen(
     onTopPickLongPress: ((TopPick) -> Unit)? = null,
     /** A Find Your Mood tile, and its name. The shelf is only drawn when this is set. */
     onMoodClick: ((TopPickMood, String) -> Unit)? = null,
+    /** Opens the full Explore categories grid. */
+    onExploreClick: (() -> Unit)? = null,
+    /** User's imported/local or saved playlists surfaced for quick access on Home. */
+    yourPlaylists: List<ShelfItem> = emptyList(),
     /** Find Your Mood's Show all: every mood and activity. */
     onMoodsShowAll: () -> Unit = {},
     /** Whether the Top Picks and mood artwork may animate — see [LocalArtworkMotion]. */
@@ -193,7 +201,12 @@ fun HomeScreen(
                 item { HomeTitle(title) }
             }
             if (onMoodClick != null) {
-                item(key = "mood-pills") { HomeMoodPillsRow(onMoodClick = onMoodClick) }
+                item(key = "mood-pills") {
+                    HomeMoodPillsRow(
+                        onMoodClick = onMoodClick,
+                        onExploreClick = onExploreClick,
+                    )
+                }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -235,6 +248,8 @@ fun HomeScreen(
                     }
                     itemsIndexedShelves(
                         shelves = state.data,
+                        yourPlaylists = yourPlaylists,
+                        yourPlaylistsTitle = stringResource(Res.string.your_playlists),
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
@@ -273,11 +288,29 @@ fun HomeScreen(
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     shelves: List<HomeShelf>,
+    yourPlaylists: List<ShelfItem>,
+    yourPlaylistsTitle: String,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
 ) {
+    val firstListIndex = shelves.indexOfFirst { index ->
+        index.layout == ShelfLayout.LIST || index.title.equals(RECENTS_TITLE, ignoreCase = true)
+    }
+    var insertedYourPlaylists = false
+    if (yourPlaylists.isNotEmpty() && firstListIndex < 0) {
+        insertedYourPlaylists = true
+        item(key = "your-playlists-home") {
+            Shelf(
+                shelf = HomeShelf(title = yourPlaylistsTitle, items = yourPlaylists),
+                onItemClick = { item -> onItemClick(item, yourPlaylistsTitle) },
+                onItemLongPress = onItemLongPress,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+            )
+        }
+    }
     shelves.forEachIndexed { index, shelf ->
         item(key = shelf.title + index) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
@@ -297,6 +330,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                 Shelf(
                     shelf = shelf,
                     onItemClick = openItem,
+                    onItemLongPress = onItemLongPress,
+                    currentSong = currentSong,
+                    isPlaying = isPlaying,
+                )
+            }
+        }
+        if (!insertedYourPlaylists && yourPlaylists.isNotEmpty() && index == firstListIndex) {
+            insertedYourPlaylists = true
+            item(key = "your-playlists-home") {
+                Shelf(
+                    shelf = HomeShelf(title = yourPlaylistsTitle, items = yourPlaylists),
+                    onItemClick = { item -> onItemClick(item, yourPlaylistsTitle) },
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
@@ -509,8 +554,12 @@ private val HOME_MOOD_PILLS = listOf(
 
 /** Horizontal mood filter pills directly under the Home header. */
 @Composable
-private fun HomeMoodPillsRow(onMoodClick: (TopPickMood, String) -> Unit) {
+private fun HomeMoodPillsRow(
+    onMoodClick: (TopPickMood, String) -> Unit,
+    onExploreClick: (() -> Unit)? = null,
+) {
     val moods = remember { HOME_MOOD_PILLS }
+    val haptics = rememberHaptics()
     ShelfRow(
         contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -520,7 +569,10 @@ private fun HomeMoodPillsRow(onMoodClick: (TopPickMood, String) -> Unit) {
             val label = stringResource(mood.titleRes())
             Box(
                 modifier = Modifier
-                    .scaleClickable(scaleDown = 0.95f) { onMoodClick(mood, label) }
+                    .scaleClickable(scaleDown = 0.95f) {
+                        haptics.play(Haptic.Tap)
+                        onMoodClick(mood, label)
+                    }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
                     .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
@@ -537,6 +589,40 @@ private fun HomeMoodPillsRow(onMoodClick: (TopPickMood, String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
+            }
+        }
+        if (onExploreClick != null) {
+            item(key = "explore-all") {
+                Row(
+                    modifier = Modifier
+                        .scaleClickable(scaleDown = 0.95f) {
+                            haptics.play(Haptic.Tap)
+                            onExploreClick()
+                        }
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), CircleShape)
+                        .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.explore),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.1.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = CometIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -816,6 +902,12 @@ internal fun Shelf(
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
                     )
+                } else if (item.browseId?.startsWith("UC") == true && item.videoId == null) {
+                    ArtistShelfCard(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                        onLongPress = onItemLongPress?.let { { it(item) } },
+                    )
                 } else {
                     ShelfCard(
                         item = item,
@@ -995,6 +1087,69 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
             tint = Color.White,
             modifier = Modifier.size(40.dp),
         )
+    }
+}
+
+/**
+ * Circular avatar card for artist channels (`browseId` starting with `"UC"`).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ArtistShelfCard(
+    item: ShelfItem,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    modifier: Modifier = Modifier.width(SHELF_CARD_WIDTH),
+) {
+    Column(
+        modifier = modifier
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .contextClick(onLongPress),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(CircleShape)
+                .thumbnailBorder(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            AsyncImage(
+                model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val displaySubtitle = localizeCardSubtitle(item.subtitle)
+        if (displaySubtitle.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = displaySubtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

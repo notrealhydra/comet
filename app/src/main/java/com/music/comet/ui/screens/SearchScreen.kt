@@ -213,6 +213,12 @@ fun SearchScreen(
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
     LaunchedEffect(listState, results, loadingMore, searchingLibrary, searchingAddons) {
         if (results !is UiState.Success || searchingLibrary || searchingAddons) return@LaunchedEffect
         snapshotFlow {
@@ -344,6 +350,7 @@ fun SearchScreen(
                                 RecentSearchChipsRow(
                                     history = history,
                                     onClick = onHistoryClick,
+                                    onRemove = onHistoryRemove,
                                     onClear = onHistoryClear,
                                 )
                             }
@@ -478,9 +485,35 @@ fun SearchScreen(
 private fun RecentSearchChipsRow(
     history: List<SearchHistoryEntity>,
     onClick: (SearchHistoryEntity) -> Unit,
+    onRemove: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    Column(Modifier.padding(bottom = 12.dp)) {
+    Column(Modifier.padding(bottom = 14.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(Res.string.recent_searches),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(Res.string.clear),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .scaleClickable(scaleDown = 0.95f, onClick = onClear)
+                    .clip(CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -493,7 +526,7 @@ private fun RecentSearchChipsRow(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
                         .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -514,21 +547,18 @@ private fun RecentSearchChipsRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = stringResource(Res.string.remove_from_history),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .clickable { onRemove(entity.id) }
+                            .padding(2.dp),
+                    )
                 }
-            }
-            item(key = "chip:clear") {
-                Text(
-                    text = stringResource(Res.string.clear),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .scaleClickable(scaleDown = 0.95f, onClick = onClear)
-                        .clip(CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                )
             }
         }
     }
@@ -537,14 +567,15 @@ private fun RecentSearchChipsRow(
 private data class SearchSection(val title: String?, val rows: List<SearchResult>)
 
 /** The unfiltered page is useful only when its mixed result types are readable at a glance. */
+@Composable
 private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
     return listOf(
-        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
-        SearchSection("Artists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
-        SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
-        SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
-        SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
+        SearchSection(stringResource(Res.string.songs), rows.filterIsInstance<SearchResult.Track>()),
+        SearchSection(stringResource(Res.string.artists), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
+        SearchSection(stringResource(Res.string.albums), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
+        SearchSection(stringResource(Res.string.playlists), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
+        SearchSection(stringResource(Res.string.more), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
     ).filter { it.rows.isNotEmpty() }
 }
 

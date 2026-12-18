@@ -1,6 +1,7 @@
 package com.music.comet.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,19 +15,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.Button
 import org.jetbrains.compose.resources.painterResource
 import com.music.comet.sharedui.resources.spotify_logo
 import com.music.comet.sharedui.resources.Res
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,7 +49,13 @@ import com.music.comet.R
 import com.music.comet.data.settings.AppSettings
 import com.music.comet.data.spotify.SpotifyLibrary
 import com.music.comet.data.spotify.SpotifyPlaylist
-import com.music.comet.data.spotify.SpotifyTrack
+import com.music.comet.ui.components.EmptyActionState
+import com.music.comet.ui.components.PAGE_GUTTER
+import com.music.comet.ui.components.ROW_DIVIDER_INSET
+import com.music.comet.ui.components.scaleClickable
+import com.music.comet.ui.components.songListSkeleton
+import com.music.comet.ui.components.thumbnailBorder
+import com.music.comet.ui.icons.CometIcons
 
 /**
  * The signed-in Spotify account's playlists. A tap opens one as an ordinary
@@ -115,24 +124,85 @@ fun SpotifyLibraryScreen(
     }
 }
 
+internal fun LazyListScope.spotifyImportCardItem(
+    onImportPlaylist: () -> Unit,
+) {
+    item(key = "spotify:import-url") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER, vertical = 6.dp)
+                .scaleClickable(scaleDown = 0.97f, onClick = onImportPlaylist)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+                .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.spotify_logo),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.import_spotify),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.import_spotify_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = CometIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
 internal fun LazyListScope.spotifyConnectItems(
     onOpenLogin: () -> Unit,
     onOpenTokenSetup: () -> Unit,
+    onImportPlaylist: (() -> Unit)? = null,
 ) {
+    if (onImportPlaylist != null) {
+        spotifyImportCardItem(onImportPlaylist)
+    }
     item(key = "spotify:connect") {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                .padding(18.dp),
+        ) {
             Text(
                 text = stringResource(R.string.spotify_connect_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenLogin) {
-                Text(stringResource(R.string.spotify_sign_in))
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onOpenTokenSetup) {
-                Text(stringResource(R.string.spotify_use_spdc_token))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onOpenLogin) {
+                    Text(stringResource(R.string.spotify_sign_in))
+                }
+                OutlinedButton(onClick = onOpenTokenSetup) {
+                    Text(stringResource(R.string.spotify_use_spdc_token))
+                }
             }
         }
     }
@@ -143,30 +213,49 @@ internal fun LazyListScope.spotifyLoadedPlaylistItems(
     error: String?,
     playlists: List<SpotifyPlaylist>,
     onOpenPlaylist: (SpotifyPlaylist) -> Unit,
+    onImportPlaylist: (() -> Unit)? = null,
 ) {
-    if (loading) {
-        item(key = "spotify:loading") {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
+    if (onImportPlaylist != null) {
+        spotifyImportCardItem(onImportPlaylist)
+    }
+    if (loading && playlists.isEmpty()) {
+        songListSkeleton(count = 6, keyPrefix = "skeleton:spotify")
     }
     error?.let { message ->
         item(key = "spotify:error") {
             Text(
                 text = message,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
             )
         }
     }
-    items(playlists, key = { "sp:${it.id}" }) { item ->
+    if (!loading && error == null && playlists.isEmpty()) {
+        item(key = "spotify:empty") {
+            EmptyActionState(
+                icon = Icons.Rounded.LibraryMusic,
+                title = stringResource(R.string.spotify_empty_playlists),
+                subtitle = stringResource(R.string.spotify_import_description),
+                actionLabel = if (onImportPlaylist != null) stringResource(R.string.import_spotify) else null,
+                onAction = onImportPlaylist,
+            )
+        }
+    }
+    itemsIndexed(playlists, key = { _, it -> "sp:${it.id}" }) { index, item ->
         LibraryRow(
             title = item.name,
             subtitle = item.owner.orEmpty(),
             imageUrl = item.imageUrl,
             onClick = { onOpenPlaylist(item) },
         )
+        if (index < playlists.lastIndex) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+        }
     }
 }
 
@@ -180,8 +269,8 @@ private fun LibraryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .scaleClickable(scaleDown = 0.985f, onClick = onClick)
+            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -189,7 +278,11 @@ private fun LibraryRow(
             model = imageUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .thumbnailBorder(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -209,5 +302,11 @@ private fun LibraryRow(
                 )
             }
         }
+        Icon(
+            imageVector = CometIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

@@ -121,11 +121,19 @@ internal fun LazyListScope.browseCategoriesGridRows(
     columns: Int,
     onCategoryClick: (MoodGenre) -> Unit,
 ) {
-    val rows = sections.flatMap(MoodGenreSection::items)
-        .distinctBy { it.browseId to it.params }
-        .chunked(columns)
-    items(rows, key = { row -> row.first().let { "cat:${it.browseId}|${it.params}" } }) { row ->
-        MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+    val seen = HashSet<Pair<String, String?>>()
+    sections.forEachIndexed { sectionIndex, section ->
+        val uniqueItems = section.items.filter { seen.add(it.browseId to it.params) }
+        if (uniqueItems.isEmpty()) return@forEachIndexed
+        if (section.title.isNotBlank()) {
+            item(key = "cat-header:$sectionIndex:${section.title}") {
+                SectionHeader(title = section.title)
+            }
+        }
+        val rows = uniqueItems.chunked(columns)
+        items(rows, key = { row -> row.first().let { "cat:$sectionIndex:${it.browseId}|${it.params}" } }) { row ->
+            MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+        }
     }
 }
 

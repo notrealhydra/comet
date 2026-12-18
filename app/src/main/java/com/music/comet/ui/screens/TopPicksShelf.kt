@@ -1,5 +1,6 @@
 package com.music.comet.ui.screens
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -163,51 +168,88 @@ internal fun TopPicksShelf(
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    BoxWithConstraints(Modifier.padding(bottom = 22.dp)) {
-        val cardWidth = topPickWidth(maxWidth)
-        val sidePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(PAGE_GUTTER)
-        PausedWhileScrolling(rowState) {
-            ShelfRow(
-                contentPadding = PaddingValues(horizontal = sidePadding),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                state = rowState,
-            ) {
-                itemsIndexed(picks, key = { index, pick -> "$index:${pick.kind}:${pick.title}" }) { index, pick ->
-                    CompositionLocalProvider(
-                        LocalClipSlot provides ClipSlot(
-                            mayPlay = index == owner,
-                            onClipFound = { found -> hasClip[index] = found },
-                        ),
-                    ) {
-                        val itemFocus: () -> Float = {
-                            val info = rowState.layoutInfo
-                            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-                            if (item == null || info.viewportEndOffset <= info.viewportStartOffset) {
-                                1f
-                            } else {
-                                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                                val itemCenter = item.offset + item.size / 2f
-                                val dist = abs(itemCenter - viewportCenter)
-                                val maxDist = item.size.toFloat().coerceAtLeast(1f)
-                                1f - (dist / maxDist).coerceIn(0f, 1f)
+    Column(Modifier.padding(bottom = 22.dp)) {
+        BoxWithConstraints {
+            val cardWidth = topPickWidth(maxWidth)
+            val sidePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(PAGE_GUTTER)
+            PausedWhileScrolling(rowState) {
+                ShelfRow(
+                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    state = rowState,
+                ) {
+                    itemsIndexed(picks, key = { index, pick -> "$index:${pick.kind}:${pick.title}" }) { index, pick ->
+                        CompositionLocalProvider(
+                            LocalClipSlot provides ClipSlot(
+                                mayPlay = index == owner,
+                                onClipFound = { found -> hasClip[index] = found },
+                            ),
+                        ) {
+                            val itemFocus: () -> Float = {
+                                val info = rowState.layoutInfo
+                                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                                if (item == null || info.viewportEndOffset <= info.viewportStartOffset) {
+                                    1f
+                                } else {
+                                    val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                                    val itemCenter = item.offset + item.size / 2f
+                                    val dist = abs(itemCenter - viewportCenter)
+                                    val maxDist = item.size.toFloat().coerceAtLeast(1f)
+                                    1f - (dist / maxDist).coerceIn(0f, 1f)
+                                }
                             }
+                            TopPickCard(
+                                pick = pick,
+                                listenerName = listenerName,
+                                onClick = onClick,
+                                onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
+                                modifier = Modifier
+                                    .width(cardWidth)
+                                    .graphicsLayer {
+                                        val f = itemFocus()
+                                        val s = 0.94f + 0.06f * f
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = 0.72f + 0.28f * f
+                                    },
+                            )
                         }
-                        TopPickCard(
-                            pick = pick,
-                            listenerName = listenerName,
-                            onClick = onClick,
-                            onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
-                            modifier = Modifier
-                                .width(cardWidth)
-                                .graphicsLayer {
-                                    val f = itemFocus()
-                                    val s = 0.94f + 0.06f * f
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = 0.72f + 0.28f * f
-                                },
-                        )
                     }
+                }
+            }
+        }
+        if (picks.size in 2..10) {
+            val activeDot by remember(picks.size) {
+                derivedStateOf {
+                    val info = rowState.layoutInfo
+                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                    (info.visibleItemsInfo.minByOrNull { abs((it.offset + it.size / 2) - center) }?.index
+                        ?: rowState.firstVisibleItemIndex).coerceIn(0, picks.lastIndex)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(picks.size) { index ->
+                    val selected = index == activeDot
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (selected) 16.dp else 5.dp,
+                        label = "topPickDotWidth",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(5.dp)
+                            .width(dotWidth)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.onBackground.copy(
+                                    alpha = if (selected) 0.8f else 0.22f,
+                                ),
+                            ),
+                    )
                 }
             }
         }
@@ -370,16 +412,35 @@ private fun TopPickCard(
                 branded = false
             }
         }
-        CardCaption(text, eyebrowColor, Modifier.align(Alignment.BottomStart))
+        val hasPlayBadge = pick.kind != TopPickKind.LATEST_RELEASE && pick.kind != TopPickKind.FEATURED_ARTIST
+        CardCaption(text, eyebrowColor, hasPlayBadge, Modifier.align(Alignment.BottomStart))
+        if (hasPlayBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier) {
+private fun CardCaption(text: CardText, eyebrowColor: Color, reserveEndForBadge: Boolean, modifier: Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+            .padding(start = 18.dp, end = if (reserveEndForBadge) 60.dp else 18.dp, bottom = 18.dp),
     ) {
         if (text.eyebrow.isNotBlank()) {
             Text(
