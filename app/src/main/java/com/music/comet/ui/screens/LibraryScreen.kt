@@ -98,6 +98,7 @@ import com.music.comet.data.model.HomeShelf
 import com.music.comet.data.model.LibraryPage
 import com.music.comet.data.model.ShelfItem
 import com.music.comet.data.model.UiState
+import com.music.comet.data.model.ROW_ART_PX
 import com.music.comet.data.model.artworkAt
 import com.music.comet.data.settings.AppSettings
 import com.music.comet.data.settings.LibrarySort
@@ -111,7 +112,6 @@ import com.music.comet.ui.components.LIBRARY_GRID_SPACING
 import com.music.comet.ui.components.MessageState
 import com.music.comet.ui.components.PAGE_GUTTER
 import com.music.comet.ui.components.PullToRefresh
-import com.music.comet.ui.components.ROW_ART_PX
 import com.music.comet.ui.components.ROW_DIVIDER_INSET
 import com.music.comet.ui.components.SHELF_CARD_WIDTH
 import com.music.comet.ui.components.contextClick
@@ -844,7 +844,7 @@ private fun LazyListScope.libraryListRows(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             AsyncImage(
-                model = item.artworkUrl?.artworkAt(ROW_ART_PX),
+                model = item.thumbnailUrl?.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

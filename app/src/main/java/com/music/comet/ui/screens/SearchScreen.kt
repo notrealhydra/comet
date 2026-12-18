@@ -213,6 +213,11 @@ fun SearchScreen(
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
+    val songsSectionTitle = stringResource(Res.string.songs)
+    val artistsSectionTitle = stringResource(Res.string.artists)
+    val albumsSectionTitle = stringResource(Res.string.albums)
+    val playlistsSectionTitle = stringResource(Res.string.playlists)
+    val moreSectionTitle = stringResource(Res.string.more)
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
             focusManager.clearFocus()
@@ -413,7 +418,15 @@ fun SearchScreen(
                             }
                         }
                     }
-                    searchSections(results.data, filter).forEach { section ->
+                    searchSections(
+                        rows = results.data,
+                        filter = filter,
+                        songsTitle = songsSectionTitle,
+                        artistsTitle = artistsSectionTitle,
+                        albumsTitle = albumsSectionTitle,
+                        playlistsTitle = playlistsSectionTitle,
+                        moreTitle = moreSectionTitle,
+                    ).forEach { section ->
                         section.title?.let { title ->
                             item(key = "search-section:$title") {
                                 Text(
@@ -567,15 +580,22 @@ private fun RecentSearchChipsRow(
 private data class SearchSection(val title: String?, val rows: List<SearchResult>)
 
 /** The unfiltered page is useful only when its mixed result types are readable at a glance. */
-@Composable
-private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
+private fun searchSections(
+    rows: List<SearchResult>,
+    filter: SearchFilter,
+    songsTitle: String,
+    artistsTitle: String,
+    albumsTitle: String,
+    playlistsTitle: String,
+    moreTitle: String,
+): List<SearchSection> {
     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
     return listOf(
-        SearchSection(stringResource(Res.string.songs), rows.filterIsInstance<SearchResult.Track>()),
-        SearchSection(stringResource(Res.string.artists), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
-        SearchSection(stringResource(Res.string.albums), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
-        SearchSection(stringResource(Res.string.playlists), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
-        SearchSection(stringResource(Res.string.more), rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
+        SearchSection(songsTitle, rows.filterIsInstance<SearchResult.Track>()),
+        SearchSection(artistsTitle, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
+        SearchSection(albumsTitle, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
+        SearchSection(playlistsTitle, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
+        SearchSection(moreTitle, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
     ).filter { it.rows.isNotEmpty() }
 }
 

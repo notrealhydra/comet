@@ -171,6 +171,7 @@ fun HomeScreen(
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
+    val yourPlaylistsTitle = stringResource(Res.string.your_playlists)
     CompositionLocalProvider(
         LocalArtworkMotion provides (artworkMotion && feedReady),
         LocalArtworkImages provides feedReady,
@@ -249,7 +250,7 @@ fun HomeScreen(
                     itemsIndexedShelves(
                         shelves = state.data,
                         yourPlaylists = yourPlaylists,
-                        yourPlaylistsTitle = stringResource(Res.string.your_playlists),
+                        yourPlaylistsTitle = yourPlaylistsTitle,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
