@@ -265,7 +265,7 @@ class CometApplication : Application(), SingletonImageLoader.Factory, Configurat
                     chain.request().newBuilder()
                         .header(
                             "User-Agent",
-                            "Comet/${BuildConfig.VERSION_NAME} (Android; +https://github.com/sshcomet/comet)",
+                            "Comet/${BuildConfig.VERSION_NAME} (Android; +https://sshcomet.github.io)",
                         )
                         .build(),
                 )

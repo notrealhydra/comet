@@ -25,7 +25,7 @@ import kotlin.math.abs
 object LrcLib {
 
     private const val BASE = "https://lrclib.net/api"
-    private const val AGENT = "Comet (https://github.com/sshcomet/comet)"
+    private const val AGENT = "Comet (https://sshcomet.github.io)"
 
     private val json = Json { ignoreUnknownKeys = true }
 

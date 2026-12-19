@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.comet.connect.LanConnect
 import com.music.comet.data.listentogether.ListenTogether
 import com.music.comet.data.listentogether.ServerUrlValidationResult
+import com.music.comet.data.listentogether.health
 import com.music.comet.data.proxy.ProxyConfig
 import com.music.comet.data.proxy.ProxyProtocol
 import com.music.comet.data.proxy.ProxyTester
@@ -309,7 +310,7 @@ internal fun ListenTogetherSettingsDialog(onDismiss: () -> Unit) {
                                         message = "Server updated"
                                     }
                                     is ServerUrlValidationResult.Invalid -> {
-                                        message = "Invalid server URL (${res.error.name})"
+                                        message = "Invalid server URL (${res.error::class.simpleName ?: "invalid"})"
                                     }
                                 }
                             }

@@ -2154,8 +2154,8 @@ fun SettingsScreen(
                         textDecoration = TextDecoration.Underline,
                     ),
                 )
-                withLink(LinkAnnotation.Url("https://github.com/sshcomet/comet", linkStyles)) {
-                    append("GitHub")
+                withLink(LinkAnnotation.Url("https://sshcomet.github.io", linkStyles)) {
+                    append("sshcomet.github.io")
                 }
             },
             style = MaterialTheme.typography.labelSmall,
