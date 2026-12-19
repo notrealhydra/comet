@@ -8,7 +8,6 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import com.music.comet.R
 import kotlinx.coroutines.CancellationException
@@ -70,24 +69,6 @@ class AccessRepository(private val db: FirebaseFirestore) {
             .snapshots()
             .map { it.exists() }
     }
-
-    fun observeAllUsers(): Flow<List<UserAccess>> =
-        db.collection(COL_USER_ACCESS)
-            .orderBy("updatedAt", Query.Direction.DESCENDING)
-            .snapshots()
-            .map { qs -> qs.documents.mapNotNull { it.toUserAccessOrNull() } }
-
-    fun observeAllInvites(): Flow<List<PreApprovedInvite>> =
-        db.collection(COL_INVITES)
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .snapshots()
-            .map { qs -> qs.documents.mapNotNull { it.toInviteOrNull() } }
-
-    fun observeAllAdmins(): Flow<List<AdminRole>> =
-        db.collection(COL_ADMINS)
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .snapshots()
-            .map { qs -> qs.documents.mapNotNull { it.toAdminRoleOrNull() } }
 
     suspend fun ensureUserRecordAndClaimSession(
         user: FirebaseUser,
@@ -211,191 +192,6 @@ class AccessRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun grantUserAccess(
-        targetUid: String,
-        durationSeconds: Long?,
-        durationLabel: String,
-        developerNote: String? = null,
-    ): Result<Unit> {
-        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val path = "$COL_USER_ACCESS/$targetUid"
-        return try {
-            val updates = mutableMapOf<String, Any>(
-                "accessStatus" to AccessStatus.APPROVED.wireValue,
-                "accessGrantedAt" to FieldValue.serverTimestamp(),
-                "durationLabel" to durationLabel.trim().take(60).ifEmpty { "Access Pass" },
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            if (durationSeconds == null) {
-                updates["accessExpiresAt"] = FieldValue.delete()
-            } else {
-                val safeSecs = durationSeconds.coerceIn(60L, 315_360_000L)
-                updates["accessExpiresAt"] = Timestamp(Date(System.currentTimeMillis() + safeSecs * 1000L))
-            }
-            if (developerNote != null) {
-                val clean = developerNote.trim().take(300)
-                updates["developerNote"] = if (clean.isEmpty()) FieldValue.delete() else clean
-            }
-            db.collection(COL_USER_ACCESS).document(targetUid).update(updates).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.UPDATE, path), e))
-        }
-    }
-
-    suspend fun revokeUserAccess(targetUid: String): Result<Unit> {
-        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val path = "$COL_USER_ACCESS/$targetUid"
-        return try {
-            db.collection(COL_USER_ACCESS).document(targetUid).update(
-                mapOf(
-                    "accessStatus" to AccessStatus.REVOKED.wireValue,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                ),
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.UPDATE, path), e))
-        }
-    }
-
-    suspend fun updateDeveloperNote(targetUid: String, note: String): Result<Unit> {
-        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val path = "$COL_USER_ACCESS/$targetUid"
-        val clean = note.trim().take(300)
-        return try {
-            db.collection(COL_USER_ACCESS).document(targetUid).update(
-                mapOf(
-                    "developerNote" to if (clean.isEmpty()) FieldValue.delete() else clean,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                ),
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.UPDATE, path), e))
-        }
-    }
-
-    suspend fun createInvite(
-        emailRaw: String,
-        durationSeconds: Long?,
-        durationLabel: String,
-        developerNote: String = "",
-    ): Result<Unit> {
-        val adminUid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val email = emailRaw.trim().lowercase()
-        if (email.length < 3 || !email.contains("@")) {
-            return Result.failure(IllegalArgumentException("Enter a valid email address."))
-        }
-        val path = "$COL_INVITES/$email"
-        return try {
-            val isLifetime = durationSeconds == null
-            val payload = mutableMapOf<String, Any?>(
-                "email" to email,
-                "isLifetime" to isLifetime,
-                "durationLabel" to durationLabel.trim().take(60).ifEmpty { if (isLifetime) "Lifetime" else "30 Days" },
-                "createdBy" to adminUid,
-                "createdAt" to FieldValue.serverTimestamp(),
-            )
-            if (!isLifetime) {
-                payload["durationSeconds"] = durationSeconds.coerceIn(60L, 315_360_000L)
-            }
-            val cleanNote = developerNote.trim().take(300)
-            if (cleanNote.isNotEmpty()) {
-                payload["developerNote"] = cleanNote
-            }
-            db.collection(COL_INVITES).document(email).set(payload.filterValues { it != null }).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.CREATE, path), e))
-        }
-    }
-
-    suspend fun deleteInvite(email: String): Result<Unit> {
-        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val key = email.trim().lowercase()
-        val path = "$COL_INVITES/$key"
-        return try {
-            db.collection(COL_INVITES).document(key).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.DELETE, path), e))
-        }
-    }
-
-    suspend fun addAdmin(targetUid: String, email: String, displayName: String?): Result<Unit> {
-        val grantedBy = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val path = "$COL_ADMINS/$targetUid"
-        return try {
-            val payload = mutableMapOf<String, Any?>(
-                "email" to email.trim().lowercase().take(320),
-                "displayName" to displayName?.trim()?.take(120)?.ifEmpty { null },
-                "grantedBy" to grantedBy,
-                "createdAt" to FieldValue.serverTimestamp(),
-            )
-            db.collection(COL_ADMINS).document(targetUid).set(payload.filterValues { it != null }).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.CREATE, path), e))
-        }
-    }
-
-    suspend fun removeAdmin(targetUid: String): Result<Unit> {
-        val myUid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        if (targetUid == myUid) {
-            return Result.failure(IllegalArgumentException("You cannot remove your own admin role."))
-        }
-        val path = "$COL_ADMINS/$targetUid"
-        return try {
-            db.collection(COL_ADMINS).document(targetUid).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.DELETE, path), e))
-        }
-    }
-
-    suspend fun savePaywallConfig(
-        paywallEnabled: Boolean,
-        priceLabel: String,
-        headline: String,
-        instructions: String,
-        contactInfo: String,
-    ): Result<Unit> {
-        val adminUid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val path = "$COL_APP_CONFIG/$DOC_PAYWALL"
-        return try {
-            val payload = mapOf(
-                "paywallEnabled" to paywallEnabled,
-                "priceLabel" to priceLabel.trim().take(60).ifEmpty { "Developer Access" },
-                "headline" to headline.trim().take(120).ifEmpty { "Comet Developer Access" },
-                "instructions" to instructions.trim().take(600).ifEmpty { "Contact the developer to unlock Comet." },
-                "contactInfo" to contactInfo.trim().take(200).ifEmpty { "https://sshcomet.github.io" },
-                "updatedBy" to adminUid,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            db.collection(COL_APP_CONFIG).document(DOC_PAYWALL).set(payload).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, FirestoreOperationType.WRITE, path), e))
-        }
-    }
-
     private fun DocumentSnapshot.toUserAccessOrNull(): UserAccess? {
         if (!exists()) return null
         return UserAccess(
@@ -434,17 +230,6 @@ class AccessRepository(private val db: FirebaseFirestore) {
             createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
             consumedBy = getString("consumedBy"),
             consumedAt = getTimestamp("consumedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-        )
-    }
-
-    private fun DocumentSnapshot.toAdminRoleOrNull(): AdminRole? {
-        if (!exists()) return null
-        return AdminRole(
-            id = id,
-            email = getString("email").orEmpty(),
-            displayName = getString("displayName"),
-            grantedBy = getString("grantedBy").orEmpty(),
-            createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
         )
     }
 }

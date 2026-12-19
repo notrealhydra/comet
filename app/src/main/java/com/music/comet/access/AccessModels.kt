@@ -93,25 +93,6 @@ data class PaywallConfig(
     val updatedAt: Timestamp? = null,
 )
 
-@Keep
-@IgnoreExtraProperties
-data class AdminRole(
-    @DocumentId val id: String = "",
-    val email: String = "",
-    val displayName: String? = null,
-    val grantedBy: String = "",
-    val createdAt: Timestamp? = null,
-)
-
-enum class AccessDurationPreset(val label: String, val durationSeconds: Long?) {
-    ONE_DAY("1 Day", TimeUnit.DAYS.toSeconds(1)),
-    SEVEN_DAYS("7 Days", TimeUnit.DAYS.toSeconds(7)),
-    THIRTY_DAYS("30 Days", TimeUnit.DAYS.toSeconds(30)),
-    NINETY_DAYS("90 Days", TimeUnit.DAYS.toSeconds(90)),
-    ONE_YEAR("1 Year", TimeUnit.DAYS.toSeconds(365)),
-    LIFETIME("Lifetime", null),
-}
-
 fun formatRemainingDuration(expiresAt: Timestamp?, nowMs: Long = System.currentTimeMillis()): String? {
     val expMs = expiresAt?.toDate()?.time ?: return null
     val diff = expMs - nowMs
@@ -138,7 +119,6 @@ data class CometAccessUiBridge(
     val isDeveloperAdmin: Boolean = false,
     val durationSummary: String? = null,
     val boundDeviceName: String? = null,
-    val onOpenDeveloperConsole: () -> Unit = {},
     val onSignOut: () -> Unit = {},
 )
 

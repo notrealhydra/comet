@@ -75,51 +75,38 @@ jobs:
     - name: Build Signed Release APK
       run: ./gradlew assembleRelease
 
-    - name: Package Versioned APK & update.json
+    - name: Package Versioned APK
       id: pkg
       run: |
         VERSION_NAME=$(grep -m1 'versionName = "' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
         BUILD_NUM="${{ github.run_number }}"
-        VERSION_CODE=$((43 + BUILD_NUM))
         SRC_APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+        rm -rf dist
         mkdir -p dist
-        OUT_NAME="Comet-v${VERSION_NAME}-b${BUILD_NUM}.apk"
+        if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          OUT_NAME="comet-${{ github.ref_name }}.apk"
+        else
+          OUT_NAME="comet-v${VERSION_NAME}-b${BUILD_NUM}.apk"
+        fi
         cp "$SRC_APK" "dist/${OUT_NAME}"
-        SHA256=$(sha256sum "dist/${OUT_NAME}" | awk '{print $1}')
-        SIZE=$(stat -c%s "dist/${OUT_NAME}")
-        python3 - <<EOF
-        import json, os
-        data = {
-            "version": "${VERSION_NAME}",
-            "build": int("${BUILD_NUM}"),
-            "versionCode": int("${VERSION_CODE}"),
-            "asset": "${OUT_NAME}",
-            "sha256": "${SHA256}",
-            "size": int("${SIZE}"),
-            "notes": os.environ.get("COMMIT_MSG", ""),
-        }
-        with open("dist/update.json", "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        EOF
         echo "apk_path=dist/${OUT_NAME}" >> $GITHUB_OUTPUT
-      env:
-        COMMIT_MSG: ${{ github.event.head_commit.message }}
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v7
       with:
         name: comet-release-signed
-        path: dist/*
+        path: ${{ steps.pkg.outputs.apk_path }}
 
-    - name: Publish Alpha Release (tagged)
+    - name: Publish Official Release (tagged)
       if: startsWith(github.ref, 'refs/tags/v')
       uses: softprops/action-gh-release@v3
       with:
         tag_name: ${{ github.ref_name }}
-        name: Comet Alpha
-        prerelease: true
+        name: Comet ${{ github.ref_name }}
+        prerelease: false
+        make_latest: "true"
         generate_release_notes: true
-        files: dist/*
+        files: ${{ steps.pkg.outputs.apk_path }}
 
     - name: Remove old rolling Alpha APK assets
       if: "!startsWith(github.ref, 'refs/tags/v')"
@@ -130,7 +117,7 @@ jobs:
         ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
         for name in $ASSETS; do
           case "$name" in
-            Comet-*.apk|update.json)
+            comet-*.apk|Comet-*.apk|update.json)
               gh release delete-asset "$TAG" "$name" --yes || true
               ;;
           esac
@@ -143,4 +130,4 @@ jobs:
         tag_name: ${{ inputs.release_tag || 'alpha' }}
         name: Comet Alpha
         prerelease: true
-        files: dist/*
+        files: ${{ steps.pkg.outputs.apk_path }}

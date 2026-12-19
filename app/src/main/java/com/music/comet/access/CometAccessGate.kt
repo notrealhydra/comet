@@ -144,30 +144,11 @@ fun CometAccessGate(
                 isDeveloperAdmin = uiState.isDeveloperAdmin,
                 durationSummary = durationSummary,
                 boundDeviceName = uiState.userAccess?.boundDeviceName,
-                onOpenDeveloperConsole = vm::openDeveloperConsole,
                 onSignOut = triggerSignOut,
             )
         }
 
         when {
-            uiState.showDeveloperConsole && uiState.isDeveloperAdmin -> {
-                DeveloperConsoleScreen(
-                    uiState = uiState,
-                    currentUid = uid,
-                    onClose = vm::closeDeveloperConsole,
-                    onPreviewPaywall = vm::enterPreviewPaywall,
-                    onGrantAccess = vm::grantAccess,
-                    onRevokeAccess = vm::revokeAccess,
-                    onSaveDeveloperNote = vm::saveDeveloperNote,
-                    onCreateInvite = vm::createInvite,
-                    onDeleteInvite = vm::deleteInvite,
-                    onPromoteAdmin = vm::promoteToAdmin,
-                    onRemoveAdmin = vm::removeAdmin,
-                    onSaveSettings = vm::savePaywallSettings,
-                    onClearFeedback = vm::clearFeedback,
-                )
-            }
-
             uiState.isLoading && !uiState.isDeveloperAdmin -> {
                 Box(
                     modifier = Modifier
@@ -229,7 +210,6 @@ fun CometAccessGate(
                     uiState = uiState,
                     userEmail = user.email.orEmpty(),
                     onSubmitNote = vm::submitRequestNote,
-                    onExitPreview = vm::exitPreviewPaywall,
                     onSignOut = triggerSignOut,
                 )
             }

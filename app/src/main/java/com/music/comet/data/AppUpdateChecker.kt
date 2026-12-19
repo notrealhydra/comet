@@ -245,7 +245,8 @@ object AppUpdateChecker {
     }.getOrNull()
 
     private fun parseAssetVersionAndBuild(name: String, prefix: String): Pair<String?, Int> {
-        val stem = name.removePrefix(prefix).removeSuffix(".apk").substringBefore('_').removePrefix("v")
+        val withoutPrefix = if (name.startsWith(prefix, ignoreCase = true)) name.substring(prefix.length) else name
+        val stem = withoutPrefix.removeSuffix(".apk").substringBefore('_').removePrefix("v")
         val buildPart = Regex("-b(\\d+)$").find(stem)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
         val versionPart = stem.replace(Regex("-b\\d+$"), "").takeIf { it.firstOrNull()?.isDigit() == true }
         return versionPart to buildPart
@@ -385,7 +386,9 @@ object AppUpdateChecker {
                 ?.let { return it }
         }
         return apks.firstOrNull { asset ->
-            asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
+            val base = asset.name.substringBeforeLast('.')
+            val afterPrefix = if (base.startsWith(prefix, ignoreCase = true)) base.substring(prefix.length) else base
+            afterPrefix.none { it == '_' }
         }
     }
 

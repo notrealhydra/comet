@@ -244,7 +244,7 @@ object ArtistFacts {
             // [StoredArtist.genresAt] leaves the artist to be asked again.
             if (!response.isSuccessful) return
             response.body.string()
-        } ?: return
+        }
 
         val genres = genresFromMusicBrainz(body, name)
         val entry = known[key(name)] ?: StoredArtist(key = key(name))

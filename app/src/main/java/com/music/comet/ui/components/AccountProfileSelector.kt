@@ -165,14 +165,6 @@ fun AccountProfileSelector(
                             }
                         }
                     }
-                    if (cometAccess.isDeveloperAdmin) {
-                        item {
-                            SelectorAction(SfIcons.Settings, stringResource(R.string.dev_console_title)) {
-                                onDismiss()
-                                cometAccess.onOpenDeveloperConsole()
-                            }
-                        }
-                    }
                     item {
                         SelectorAction(SfIcons.Close, stringResource(R.string.access_sign_out_switch)) {
                             onDismiss()

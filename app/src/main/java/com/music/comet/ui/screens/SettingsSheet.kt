@@ -2167,17 +2167,6 @@ fun SettingsScreen(
 
         val cometAccess = com.music.comet.access.LocalCometAccessUi.current
         if (cometAccess != null && section == null) SearchableSettingsGroup(search, header = stringResource(R.string.comet_access_section)) {
-            if (cometAccess.isDeveloperAdmin) {
-                val devTitle = stringResource(R.string.dev_console_title)
-                row(devTitle, "developer", "paywall", "access", "admin") {
-                    SettingsRow(
-                        icon = SfIcons.Settings,
-                        title = devTitle,
-                        subtitle = stringResource(R.string.dev_console_subtitle),
-                        onClick = cometAccess.onOpenDeveloperConsole,
-                    )
-                }
-            }
             val signOutTitle = stringResource(R.string.access_sign_out_switch)
             row(signOutTitle, "account", "logout", "sign out", "comet") {
                 val subtitle = listOfNotNull(

@@ -34,7 +34,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +61,6 @@ fun PaywallScreen(
     uiState: AccessGateUiState,
     userEmail: String,
     onSubmitNote: (String) -> Unit,
-    onExitPreview: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -102,33 +100,6 @@ fun PaywallScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (uiState.isPreviewingPaywall) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.access_preview_banner),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = onExitPreview,
-                        modifier = Modifier.testTag("exit_paywall_preview_button"),
-                    ) {
-                        Text(stringResource(R.string.access_exit_preview), color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-
             Spacer(Modifier.height(24.dp))
 
             Box(
@@ -297,7 +268,7 @@ fun PaywallScreen(
 
                 Button(
                     onClick = { onSubmitNote(noteText) },
-                    enabled = !uiState.isSubmittingNote && !uiState.isPreviewingPaywall,
+                    enabled = !uiState.isSubmittingNote,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.White,
                         contentColor = Color.Black,
