@@ -1623,7 +1623,6 @@ val Res.string.youtube_music_account: StringResource get() = StringResource(R.st
 val Res.string.youtube_premium_audio: StringResource get() = StringResource(R.string.youtube_premium_audio)
 val Res.string.youtube_premium_audio_subtitle: StringResource get() = StringResource(R.string.youtube_premium_audio_subtitle)
 val Res.string.youtube_request_rejected: StringResource get() = StringResource(R.string.youtube_request_rejected)
-val Res.array.android_wear_capabilities: StringArrayResource get() = StringArrayResource(R.array.android_wear_capabilities)
 val Res.array.lyrics_intro_lines: StringArrayResource get() = StringArrayResource(R.array.lyrics_intro_lines)
 val Res.array.lyrics_loading_lines: StringArrayResource get() = StringArrayResource(R.array.lyrics_loading_lines)
 val Res.drawable.ic_autoplay: DrawableResource get() = DrawableResource(R.drawable.ic_autoplay)
