@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
@@ -165,7 +166,9 @@ import com.music.comet.data.model.Account
 import com.music.comet.data.LocalMediaRepository
 import com.music.comet.data.NerdStats
 import com.music.comet.data.scrobbling.LastFM
+import com.music.comet.BuildConfig
 import com.music.comet.connect.LanConnect
+import com.music.comet.data.AppUpdateChecker
 import com.music.comet.data.listentogether.ListenTogether
 import com.music.comet.ui.player.KaraokeStatus
 import com.music.comet.data.settings.AppSettings
@@ -447,6 +450,10 @@ fun SettingsScreen(
     val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
     val portraitCoverArt by AppSettings.portraitCoverArt.collectAsStateWithLifecycle()
     val hidePlayerHandle by AppSettings.hidePlayerHandle.collectAsStateWithLifecycle()
+    val autoUpdateEnabled by AppSettings.autoUpdateEnabled.collectAsStateWithLifecycle()
+    val updateChecking by AppUpdateChecker.checking.collectAsStateWithLifecycle()
+    val updateInfo by AppUpdateChecker.available.collectAsStateWithLifecycle()
+    val updateDownload by AppUpdateChecker.download.collectAsStateWithLifecycle()
     val scrobbleScope = rememberCoroutineScope()
 
     val version = remember(context) {
@@ -570,6 +577,52 @@ fun SettingsScreen(
                             "Off"
                         },
                         onClick = { showResonanceDialog = true },
+                    )
+                }
+                row("Auto-update builds", "update", "auto update", "new build", "release", "version") {
+                    SettingsRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = "Auto-update builds",
+                        subtitle = "Automatically download and prompt install when a new build succeeds",
+                        trailing = {
+                            IosSwitch(
+                                checked = autoUpdateEnabled,
+                                onCheckedChange = AppSettings::setAutoUpdateEnabled,
+                            )
+                        },
+                        onClick = { AppSettings.setAutoUpdateEnabled(!autoUpdateEnabled) },
+                    )
+                }
+                row("Check for updates", "update", "check", "install", "version", "build") {
+                    val buildTag = if (BuildConfig.CI_BUILD_NUMBER > 0) " (build ${BuildConfig.CI_BUILD_NUMBER})" else ""
+                    val updateSubtitle = when (val dl = updateDownload) {
+                        is AppUpdateChecker.DownloadState.Downloading -> "Downloading update… ${(dl.fraction * 100).roundToInt()}%"
+                        is AppUpdateChecker.DownloadState.Ready -> "Ready to install · tap to install"
+                        is AppUpdateChecker.DownloadState.Failed -> "Update failed: ${dl.message}"
+                        AppUpdateChecker.DownloadState.Idle -> when {
+                            updateChecking -> "Checking for updates…"
+                            updateInfo != null -> {
+                                val info = updateInfo
+                                val nextBuild = if (info != null && info.buildNumber > 0) " (build ${info.buildNumber})" else ""
+                                "Update available: ${info?.version.orEmpty()}$nextBuild · tap to download"
+                            }
+                            else -> "Current: ${BuildConfig.VERSION_NAME}$buildTag"
+                        }
+                    }
+                    SettingsRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = "Check for updates",
+                        subtitle = updateSubtitle,
+                        onClick = {
+                            val ready = updateDownload as? AppUpdateChecker.DownloadState.Ready
+                            if (ready != null) {
+                                AppUpdateChecker.installApk(context, ready.file)
+                            } else if (updateInfo?.apkUrl != null && updateDownload !is AppUpdateChecker.DownloadState.Downloading) {
+                                AppUpdateChecker.startDownload(context, autoInstall = true)
+                            } else if (!updateChecking) {
+                                scrobbleScope.launch { AppUpdateChecker.check(context, manual = true) }
+                            }
+                        },
                     )
                 }
             }

@@ -154,10 +154,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
     applicationId = "com.music.comet"
     minSdk = 26
     targetSdk = 36
-    versionCode = 43
+    versionCode = 43 + ciBuildNumber
     versionName = "1.10.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -167,6 +168,7 @@ android {
     buildConfigField("String", "LASTFM_SECRET", "\"\"")
     buildConfigField("String", "LISTEN_TOGETHER_SERVER", "\"https://bitchord-listen-together.onrender.com\"")
     buildConfigField("String", "UPDATE_APK_PREFIX", "\"Comet-\"")
+    buildConfigField("int", "CI_BUILD_NUMBER", "$ciBuildNumber")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

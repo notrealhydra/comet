@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.music.comet.BuildConfig
+import com.music.comet.data.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,8 @@ object AppUpdateChecker {
         val apkSize: Long? = null,
         /** The release's own Markdown body, shown as this update's "what's new". */
         val notes: String?,
+        /** Monotonic CI build number from `update.json` or `-b<N>` in the asset name. */
+        val buildNumber: Int = 0,
     )
 
     internal data class UpdateAsset(
@@ -109,6 +112,9 @@ object AppUpdateChecker {
     private val _download = MutableStateFlow<DownloadState>(DownloadState.Idle)
     val download = _download.asStateFlow()
 
+    private val _checking = MutableStateFlow(false)
+    val checking = _checking.asStateFlow()
+
     /** Set from the UI thread when the user cancels; polled between network reads. */
     @Volatile
     private var downloadCancelled = false
@@ -118,29 +124,131 @@ object AppUpdateChecker {
         val release: JsonObject,
         val version: String,
         val asset: UpdateAsset?,
+        val buildNumber: Int = 0,
+        val notes: String? = null,
     )
 
-    suspend fun check() = withContext(Dispatchers.IO) {
-        runCatching {
-            val prefix = BuildConfig.UPDATE_APK_PREFIX
-            val abis = Build.SUPPORTED_ABIS.toList()
-            val isTv = prefix == TV_APK_PREFIX
-            val candidate = newest(RELEASE_REPOS.map { repo -> candidateFrom(repo, isTv, abis, prefix) })
-                ?: return@runCatching
-            val release = candidate.release
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val asset = candidate.asset
-            if (isNewer(candidate.version, BuildConfig.VERSION_NAME)) {
-                _available.value = UpdateInfo(
-                    version = candidate.version,
-                    releaseUrl = url,
-                    apkUrl = asset?.url,
-                    apkSha256 = asset?.sha256,
-                    apkSize = asset?.size,
-                    notes = release["body"]?.jsonPrimitive?.contentOrNull,
+    suspend fun check(context: Context? = null, manual: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+        if (_checking.value) return@withContext _available.value != null
+        _checking.value = true
+        try {
+            runCatching {
+                val prefix = BuildConfig.UPDATE_APK_PREFIX
+                val abis = Build.SUPPORTED_ABIS.toList()
+                val isTv = prefix == TV_APK_PREFIX
+                val candidates = RELEASE_REPOS.flatMap { repo ->
+                    if (isTv) {
+                        listOf(candidateFrom(repo, true, abis, prefix))
+                    } else {
+                        listOf(
+                            candidateFrom(repo, false, abis, prefix),
+                            alphaCandidateFrom(repo, abis, prefix),
+                        )
+                    }
+                }
+                val candidate = newest(candidates) ?: return@runCatching false
+                val release = candidate.release
+                val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching false
+                val asset = candidate.asset
+                val newer = isNewerBuild(
+                    candidate.version,
+                    candidate.buildNumber,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.CI_BUILD_NUMBER,
                 )
-            }
+                if (newer) {
+                    val info = UpdateInfo(
+                        version = candidate.version,
+                        releaseUrl = url,
+                        apkUrl = asset?.url,
+                        apkSha256 = asset?.sha256,
+                        apkSize = asset?.size,
+                        notes = candidate.notes ?: release["body"]?.jsonPrimitive?.contentOrNull,
+                        buildNumber = candidate.buildNumber,
+                    )
+                    _available.value = info
+                    if (context != null &&
+                        info.apkUrl != null &&
+                        (AppSettings.autoUpdateEnabled.value || manual) &&
+                        _download.value !is DownloadState.Ready &&
+                        downloadJob?.isActive != true
+                    ) {
+                        startDownload(context.applicationContext, autoInstall = AppSettings.autoUpdateEnabled.value)
+                    }
+                    true
+                } else {
+                    if (manual) _available.value = null
+                    false
+                }
+            }.getOrDefault(false)
+        } finally {
+            _checking.value = false
         }
+    }
+
+    /** Looks for the newest rolling CI prerelease (e.g. `alpha`) carrying `update.json` or a `Comet-*.apk`. */
+    private fun alphaCandidateFrom(repo: String, abis: List<String>, prefix: String): Candidate? =
+        runCatching {
+            val request = Request.Builder()
+                .url("${releasesUrl(repo)}?per_page=10")
+                .build()
+            val body = Http.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else response.body.string()
+            } ?: return@runCatching null
+            val releases = json.parseToJsonElement(body) as? JsonArray ?: return@runCatching null
+            var best: Candidate? = null
+            for (el in releases) {
+                val release = el as? JsonObject ?: continue
+                if (release["draft"]?.jsonPrimitive?.contentOrNull == "true") continue
+                val asset = selectUpdateApk(release, abis, prefix) ?: continue
+                val meta = readUpdateJson(release)
+                val metaVersion = meta?.get("version")?.jsonPrimitive?.contentOrNull
+                val metaBuild = meta?.get("build")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                val metaNotes = meta?.get("notes")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val parsedName = parseAssetVersionAndBuild(asset.name, prefix)
+                val version = metaVersion
+                    ?: parsedName.first
+                    ?: tag.removePrefix("v").takeIf { it.firstOrNull()?.isDigit() == true }
+                    ?: continue
+                val build = metaBuild ?: parsedName.second
+                val enrichedAsset = if (asset.sha256 == null || asset.size == null) {
+                    asset.copy(
+                        sha256 = asset.sha256 ?: meta?.get("sha256")?.jsonPrimitive?.contentOrNull?.takeIf { it.length == 64 },
+                        size = asset.size ?: meta?.get("size")?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
+                    )
+                } else {
+                    asset
+                }
+                val candidate = Candidate(release, version, enrichedAsset, build, metaNotes)
+                if (best == null || isNewerBuild(candidate.version, candidate.buildNumber, best.version, best.buildNumber)) {
+                    best = candidate
+                }
+            }
+            best
+        }.getOrNull()
+
+    private fun readUpdateJson(release: JsonObject): JsonObject? = runCatching {
+        val url = release["assets"]?.jsonArray
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull {
+                it["name"]?.jsonPrimitive?.contentOrNull == "update.json" &&
+                    it["state"]?.jsonPrimitive?.contentOrNull == "uploaded"
+            }
+            ?.get("browser_download_url")?.jsonPrimitive?.contentOrNull
+            ?: return@runCatching null
+        val req = Request.Builder().url(url).build()
+        val raw = Http.client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else resp.body.string()
+        } ?: return@runCatching null
+        json.parseToJsonElement(raw) as? JsonObject
+    }.getOrNull()
+
+    private fun parseAssetVersionAndBuild(name: String, prefix: String): Pair<String?, Int> {
+        val stem = name.removePrefix(prefix).removeSuffix(".apk").substringBefore('_').removePrefix("v")
+        val buildPart = Regex("-b(\\d+)$").find(stem)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val versionPart = stem.replace(Regex("-b\\d+$"), "").takeIf { it.firstOrNull()?.isDigit() == true }
+        return versionPart to buildPart
     }
 
     /**
@@ -175,7 +283,7 @@ object AppUpdateChecker {
         var best: Candidate? = null
         for (candidate in candidates) {
             if (candidate == null) continue
-            if (best == null || isNewer(candidate.version, best.version)) best = candidate
+            if (best == null || isNewerBuild(candidate.version, candidate.buildNumber, best.version, best.buildNumber)) best = candidate
         }
         return best
     }
@@ -286,7 +394,7 @@ object AppUpdateChecker {
      * the activity is closed or recreated. Does nothing if one is already
      * running.
      */
-    fun startDownload(context: Context) {
+    fun startDownload(context: Context, autoInstall: Boolean = false) {
         if (downloadJob?.isActive == true) return
         val appContext = context.applicationContext
         // A cancelled download is no longer "active" but may still be winding
@@ -295,7 +403,7 @@ object AppUpdateChecker {
         val previous = downloadJob
         downloadJob = downloadScope.launch {
             previous?.join()
-            downloadApk(appContext)
+            downloadApk(appContext, autoInstall = autoInstall)
         }
     }
 
@@ -308,14 +416,15 @@ object AppUpdateChecker {
      * A finished file survives a cancelled dialog: until the state is reset,
      * "Install Now" comes straight back without a second download.
      */
-    suspend fun downloadApk(context: Context): Unit = withContext(Dispatchers.IO) {
+    suspend fun downloadApk(context: Context, autoInstall: Boolean = false): Unit = withContext(Dispatchers.IO) {
         val info = _available.value ?: return@withContext
         val url = info.apkUrl ?: return@withContext
         downloadCancelled = false
         _download.value = DownloadState.Downloading(0f)
 
         val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
-        val target = File(dir, "comet-${info.version}.apk")
+        val suffix = if (info.buildNumber > 0) "-b${info.buildNumber}" else ""
+        val target = File(dir, "comet-${info.version}$suffix.apk")
         val partial = File(dir, target.name + PARTIAL_SUFFIX)
         // Drop anything that isn't this version's partial download.
         dir.listFiles()?.forEach { if (it != partial) it.delete() }
@@ -342,6 +451,11 @@ object AppUpdateChecker {
                 // complete (416) and tries the move again.
                 if (!partial.renameTo(target)) throw IOException("Couldn't save the downloaded update")
                 _download.value = DownloadState.Ready(target)
+                if (autoInstall) {
+                    withContext(Dispatchers.Main) {
+                        runCatching { installApk(context, target) }
+                    }
+                }
                 return@withContext
             } catch (e: CancellationException) {
                 _download.value = DownloadState.Idle
@@ -556,6 +670,17 @@ object AppUpdateChecker {
      * the tag it was testing toward. Without this, a beta and the release it
      * matches compare equal and testers never get nudged onto the real build.
      */
+    private fun isNewerBuild(
+        latestVersion: String,
+        latestBuild: Int,
+        currentVersion: String,
+        currentBuild: Int,
+    ): Boolean {
+        if (isNewer(latestVersion, currentVersion)) return true
+        if (isNewer(currentVersion, latestVersion)) return false
+        return latestBuild > currentBuild
+    }
+
     private fun isNewer(latest: String, current: String): Boolean {
         val l = parseVersion(latest)
         val c = parseVersion(current)
