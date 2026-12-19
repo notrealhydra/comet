@@ -340,11 +340,9 @@ dependencies {
   implementation("com.google.firebase:firebase-crashlytics")     
   implementation("com.google.firebase:firebase-crashlytics-ndk")
 
-  // Google Play Services (Drive Auth, Cast, Wear OS)
+  // Google Play Services (Drive Auth, Cast)
   implementation("com.google.android.gms:play-services-auth:21.3.0")
   implementation("com.google.android.gms:play-services-cast-framework:22.0.0")
-  implementation("com.google.android.gms:play-services-wearable:19.0.0")
-  implementation("androidx.wear:wear-remote-interactions:1.1.0")
 
   // Coroutines & Serialization
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -381,18 +379,15 @@ dependencies {
   implementation("com.halilibo.compose-richtext:richtext-ui-material3:1.0.0-alpha03")
   implementation("com.halilibo.compose-richtext:richtext-commonmark:1.0.0-alpha03")
 
-  // Music Sources, Extraction, SMB, ADB Watch Installer, JS & Crypto
+  // Music Sources, Extraction, SMB, JS & Crypto
   implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.0")
   implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
-  implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
-  implementation("com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1")
   implementation("com.hierynomus:smbj:0.15.0")
   implementation("io.github.dokar3:quickjs-kt:1.0.14")
   implementation("com.google.zxing:core:3.5.3")
   implementation("org.jsoup:jsoup:1.22.2")
   implementation("org.bouncycastle:bcpkix-jdk18on:1.85")
   implementation("org.bouncycastle:bcprov-jdk18on:1.85.2")
-  implementation("org.conscrypt:conscrypt-android:2.5.3")
   implementation("com.google.guava:guava:33.6.0-android")
   implementation("com.google.protobuf:protobuf-javalite:4.36.1")
   implementation(files("libs/onnxruntime-android-1.28.0-automix.aar"))

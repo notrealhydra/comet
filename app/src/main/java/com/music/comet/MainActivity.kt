@@ -189,7 +189,6 @@ import com.music.comet.ui.screens.LanConnectSettingsScreen
 import com.music.comet.ui.screens.ListenTogetherSettingsScreen
 import com.music.comet.ui.screens.ProxySettingsScreen
 import com.music.comet.ui.screens.ResonanceSettingsScreen
-import com.music.comet.ui.screens.WearOsScreen
 import com.music.comet.ui.screens.DriveBackupScreen
 import com.music.comet.ui.screens.DriveDevicesScreen
 import com.music.comet.ui.screens.DriveBackupAlerts
@@ -3021,8 +3020,6 @@ private fun CometApp(
                                 onCleared = { navigator.pop() },
                                 contentPadding = listPadding,
                             )
-                        } else if (pageRoute == AppRoute.WearOs) {
-                            WearOsScreen(contentPadding = listPadding)
                         } else if (pageRoute == AppRoute.ListenTogether) {
                             ListenTogetherSettingsScreen(contentPadding = listPadding)
                         } else if (pageRoute == AppRoute.LanConnect) {
@@ -3089,7 +3086,6 @@ private fun CometApp(
                                 onLyricsSources = { showLyricsSources = true },
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
-                                onWearOs = { navigator.push(AppRoute.WearOs) },
                                 onOpenListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                 onOpenLanConnect = { navigator.push(AppRoute.LanConnect) },
                                 onOpenProxy = { navigator.push(AppRoute.Proxy) },
@@ -3856,7 +3852,6 @@ private fun CometApp(
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
                         AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                         AppRoute.Sources -> stringResource(R.string.sources)
-                        AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
                         AppRoute.ListenTogether -> "Listen Together"
                         AppRoute.LanConnect -> "LAN Connect"
                         AppRoute.Proxy -> "Proxy"

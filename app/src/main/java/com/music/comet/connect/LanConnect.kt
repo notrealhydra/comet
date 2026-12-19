@@ -33,7 +33,6 @@ import com.music.comet.playback.playSongs
 import com.music.comet.playback.toSong
 import com.music.comet.playback.toggleAutoplay
 import com.music.comet.playback.toggleShuffle
-import com.music.comet.wear.WearBridge
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
@@ -236,7 +235,6 @@ object LanConnect {
         // One speaker at a time: a receiver lets go first, and the desktop
         // picks the queue up from where the phone's player is.
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
-        if (WearBridge.watchOutput.value.active) WearBridge.leaveWatchOutput()
         val s = speaker
         if (s == null) {
             // The playback service isn't up (nothing has played yet): wake it
@@ -682,7 +680,6 @@ object LanConnect {
     private fun receiveLoad(from: String, load: Load) {
         if (speaker?.active == true) speaker?.stop(resumeHere = false)
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
-        if (WearBridge.watchOutput.value.active) WearBridge.leaveWatchOutput()
         val songs = load.tracks.map { it.toSong() }
         if (songs.isEmpty()) return
         val name = _peers.value.firstOrNull { it.id == from }?.name
@@ -857,7 +854,7 @@ object LanConnect {
     private fun publish(force: Boolean, queue: Boolean = true) {
         val c = controller?.takeIf { it.isConnected } ?: return
         if (sessions.isEmpty()) return
-        val remote = speaker?.active == true || CastController.state.value.casting || WearBridge.watchOutput.value.active
+        val remote = speaker?.active == true || CastController.state.value.casting
         val item = c.currentMediaItem
         val now = android.os.SystemClock.elapsedRealtime()
         val state = State(

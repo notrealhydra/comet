@@ -12,9 +12,9 @@ import com.music.comet.playback.toMediaItem
 import com.music.comet.playback.toSong
 
 /**
- * The desktop app as the speaker: [WatchSpeaker][com.music.comet.wear.WatchSpeaker]'s
- * model, the phone's player keeping the queue and held idle while the desktop
- * plays it and owns the clock, which the session player reports.
+ * The desktop app as the speaker: the phone's player keeping the queue and
+ * held idle while the desktop plays it and owns the clock, which the session
+ * player reports.
  *
  * One difference from the watch: the desktop is handed the *whole* queue (a
  * window of it, [ConnectProtocol.QUEUE_AHEAD] long), not the next two tracks.
