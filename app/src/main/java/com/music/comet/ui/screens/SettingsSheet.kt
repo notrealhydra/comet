@@ -57,7 +57,14 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.ScreenLockPortrait
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
@@ -158,6 +165,9 @@ import com.music.comet.data.model.Account
 import com.music.comet.data.LocalMediaRepository
 import com.music.comet.data.NerdStats
 import com.music.comet.data.scrobbling.LastFM
+import com.music.comet.connect.LanConnect
+import com.music.comet.data.listentogether.ListenTogether
+import com.music.comet.ui.player.KaraokeStatus
 import com.music.comet.data.settings.AppSettings
 import com.music.comet.data.settings.OutputPcmMode
 import com.music.comet.data.settings.BitPerfectMode
@@ -410,6 +420,33 @@ fun SettingsScreen(
     }
     var showListenBrainzTokenDialog by remember { mutableStateOf(false) }
     var showLastfmLoginDialog by remember { mutableStateOf(false) }
+    var showListenTogetherDialog by remember { mutableStateOf(false) }
+    var showLanConnectDialog by remember { mutableStateOf(false) }
+    var showProxyDialog by remember { mutableStateOf(false) }
+    var showKaraokeDialog by remember { mutableStateOf(false) }
+    var showResonanceDialog by remember { mutableStateOf(false) }
+    val partyState by ListenTogether.state.collectAsStateWithLifecycle()
+    val lanEnabled by LanConnect.enabled.collectAsStateWithLifecycle()
+    val lanPeers by LanConnect.peers.collectAsStateWithLifecycle()
+    val lanPaired by LanConnect.paired.collectAsStateWithLifecycle()
+    val lanPairing by LanConnect.pairing.collectAsStateWithLifecycle()
+    val proxyEnabled by AppSettings.proxyEnabled.collectAsStateWithLifecycle()
+    val proxyProtocol by AppSettings.proxyProtocol.collectAsStateWithLifecycle()
+    val proxyHost by AppSettings.proxyHost.collectAsStateWithLifecycle()
+    val proxyPort by AppSettings.proxyPort.collectAsStateWithLifecycle()
+    val karaokeFeature by AppSettings.karaokeFeature.collectAsStateWithLifecycle()
+    val karaokeEnabled by AppSettings.karaokeEnabled.collectAsStateWithLifecycle()
+    val karaokeStatus by AppSettings.karaokeStatus.collectAsStateWithLifecycle()
+    val resonanceEnabled by AppSettings.resonanceEnabled.collectAsStateWithLifecycle()
+    val resonanceUsername by AppSettings.resonanceUsername.collectAsStateWithLifecycle()
+    val autoPlayOnBluetooth by AppSettings.autoPlayOnBluetoothConnection.collectAsStateWithLifecycle()
+    val hapticFeedbackEnabled by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
+    val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
+    val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
+    val portraitCoverArt by AppSettings.portraitCoverArt.collectAsStateWithLifecycle()
+    val hidePlayerHandle by AppSettings.hidePlayerHandle.collectAsStateWithLifecycle()
     val scrobbleScope = rememberCoroutineScope()
 
     val version = remember(context) {
@@ -485,6 +522,54 @@ fun SettingsScreen(
                         subtitle = account?.email?.takeIf { it.isNotBlank() }
                             ?: stringResource(if (signedIn) R.string.signed_in else R.string.not_signed_in),
                         onClick = onAccountScrobbling,
+                    )
+                }
+                row("Listen Together", "party", "jam", "sync", "room", "invite", "friends") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Groups,
+                        title = "Listen Together",
+                        subtitle = if (partyState.inParty) {
+                            "Party ${partyState.code} · ${partyState.members.size}/${partyState.maxMembers} members"
+                        } else {
+                            "Start or join a synchronized listening party"
+                        },
+                        onClick = { showListenTogetherDialog = true },
+                    )
+                }
+                row("LAN Connect", "connect", "desktop", "pc", "speaker", "pair", "wifi") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Devices,
+                        title = "LAN Connect",
+                        subtitle = when {
+                            lanPairing != null -> "Pairing request waiting (${lanPairing?.code.orEmpty()})"
+                            lanEnabled -> "${lanPeers.size} online · ${lanPaired.size} paired"
+                            else -> "Off"
+                        },
+                        onClick = { showLanConnectDialog = true },
+                    )
+                }
+                row("Proxy", "network", "http", "https", "socks", "socks5") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Public,
+                        title = "Proxy",
+                        subtitle = if (proxyEnabled && proxyHost.isNotBlank() && proxyPort > 0) {
+                            "${proxyProtocol.name} $proxyHost:$proxyPort"
+                        } else {
+                            "Off"
+                        },
+                        onClick = { showProxyDialog = true },
+                    )
+                }
+                row("Resonance scrobbling", "scrobble", "resonance", "self-hosted") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Sync,
+                        title = "Resonance scrobbling",
+                        subtitle = if (resonanceEnabled) {
+                            resonanceUsername.takeIf { it.isNotBlank() }?.let { "Enabled ($it)" } ?: "Enabled"
+                        } else {
+                            "Off"
+                        },
+                        onClick = { showResonanceDialog = true },
                     )
                 }
             }
@@ -981,6 +1066,35 @@ fun SettingsScreen(
                     )
                 }
             }
+            row("Karaoke / Vocal remover", "karaoke", "vocal", "stems", "instrumental", "acapella") {
+                SettingsRow(
+                    icon = Icons.Rounded.Mic,
+                    title = "Karaoke / Vocal remover",
+                    subtitle = when {
+                        !karaokeFeature -> "Off"
+                        karaokeEnabled && karaokeStatus == KaraokeStatus.Singing -> "Active on current track"
+                        karaokeEnabled && karaokeStatus == KaraokeStatus.Preparing -> "Preparing vocal separation…"
+                        karaokeEnabled && karaokeStatus == KaraokeStatus.NotOnThisOutput -> "Unavailable on this output"
+                        karaokeEnabled && karaokeStatus == KaraokeStatus.Failed -> "Failed on this track"
+                        else -> "Enabled · Tap to mix stems"
+                    },
+                    onClick = { showKaraokeDialog = true },
+                )
+            }
+            row("Auto-play on Bluetooth", "bluetooth", "resume", "headset", "headphones") {
+                SettingsRow(
+                    icon = Icons.Rounded.Bluetooth,
+                    title = "Auto-play on Bluetooth",
+                    subtitle = "Resume playback when a Bluetooth audio device connects",
+                    trailing = {
+                        IosSwitch(
+                            checked = autoPlayOnBluetooth,
+                            onCheckedChange = AppSettings::setAutoPlayOnBluetoothConnection,
+                        )
+                    },
+                    onClick = { AppSettings.setAutoPlayOnBluetoothConnection(!autoPlayOnBluetooth) },
+                )
+            }
             // The system panel is not listed here as well. A device with a
             // Dolby or Dirac panel has something Comet cannot reproduce and
             // keeps its row — but one level in, at the foot of the equaliser
@@ -1084,6 +1198,48 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setSquareVideoThumbnails(!squareVideoThumbnails) },
+                )
+            }
+            row("Home Speed Dial", "home", "speed dial", "quick") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = "Home Speed Dial",
+                    subtitle = "Show the Speed Dial shelf on Home",
+                    trailing = {
+                        IosSwitch(
+                            checked = homeSpeedDial,
+                            onCheckedChange = AppSettings::setHomeSpeedDial,
+                        )
+                    },
+                    onClick = { AppSettings.setHomeSpeedDial(!homeSpeedDial) },
+                )
+            }
+            row("Hide Home chips", "home", "chips", "filter", "moods") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = "Hide Home chips",
+                    subtitle = "Hide mood and filter chips on Home",
+                    trailing = {
+                        IosSwitch(
+                            checked = hideHomeChips,
+                            onCheckedChange = AppSettings::setHideHomeChips,
+                        )
+                    },
+                    onClick = { AppSettings.setHideHomeChips(!hideHomeChips) },
+                )
+            }
+            row("Disable artist video", "artist", "video", "canvas") {
+                SettingsRow(
+                    icon = SfIcons.MotionPhotosOff,
+                    title = "Disable artist video",
+                    subtitle = "Don't load animated video on artist pages",
+                    trailing = {
+                        IosSwitch(
+                            checked = disableArtistVideo,
+                            onCheckedChange = AppSettings::setDisableArtistVideo,
+                        )
+                    },
+                    onClick = { AppSettings.setDisableArtistVideo(!disableArtistVideo) },
                 )
             }
         }
@@ -1489,6 +1645,34 @@ fun SettingsScreen(
                     )
                 }
             }
+            row("Keep screen on", "screen", "awake", "display", "sleep") {
+                SettingsRow(
+                    icon = Icons.Rounded.ScreenLockPortrait,
+                    title = "Keep screen on",
+                    subtitle = "Prevent the screen from turning off while Comet is open",
+                    trailing = {
+                        IosSwitch(
+                            checked = keepScreenOn,
+                            onCheckedChange = AppSettings::setKeepScreenOn,
+                        )
+                    },
+                    onClick = { AppSettings.setKeepScreenOn(!keepScreenOn) },
+                )
+            }
+            row("Haptic feedback", "haptics", "vibration", "touch") {
+                SettingsRow(
+                    icon = Icons.Rounded.Vibration,
+                    title = "Haptic feedback",
+                    subtitle = "Tactile feedback for controls and playback changes",
+                    trailing = {
+                        IosSwitch(
+                            checked = hapticFeedbackEnabled,
+                            onCheckedChange = AppSettings::setHapticFeedbackEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setHapticFeedbackEnabled(!hapticFeedbackEnabled) },
+                )
+            }
         }
 
         if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
@@ -1819,6 +2003,34 @@ fun SettingsScreen(
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
                 )
             }
+            row("Portrait cover art", "cover", "artwork", "portrait", "player") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = "Portrait cover art",
+                    subtitle = "Allow tall portrait covers where available",
+                    trailing = {
+                        IosSwitch(
+                            checked = portraitCoverArt,
+                            onCheckedChange = AppSettings::setPortraitCoverArt,
+                        )
+                    },
+                    onClick = { AppSettings.setPortraitCoverArt(!portraitCoverArt) },
+                )
+            }
+            row("Hide player handle", "player", "handle", "drag", "bar") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = "Hide player handle",
+                    subtitle = "Hide the drag indicator at the top of Now Playing",
+                    trailing = {
+                        IosSwitch(
+                            checked = hidePlayerHandle,
+                            onCheckedChange = AppSettings::setHidePlayerHandle,
+                        )
+                    },
+                    onClick = { AppSettings.setHidePlayerHandle(!hidePlayerHandle) },
+                )
+            }
             val appIconTitle = stringResource(R.string.app_icon)
             row(appIconTitle, "icon", "launcher", "logo") {
                 var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
@@ -2087,6 +2299,22 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+
+    if (showListenTogetherDialog) {
+        ListenTogetherSettingsDialog(onDismiss = { showListenTogetherDialog = false })
+    }
+    if (showLanConnectDialog) {
+        LanConnectSettingsDialog(onDismiss = { showLanConnectDialog = false })
+    }
+    if (showProxyDialog) {
+        ProxySettingsDialog(onDismiss = { showProxyDialog = false })
+    }
+    if (showKaraokeDialog) {
+        KaraokeMixerDialog(onDismiss = { showKaraokeDialog = false })
+    }
+    if (showResonanceDialog) {
+        ResonanceSettingsDialog(onDismiss = { showResonanceDialog = false })
     }
 
     if (showListenBrainzTokenDialog) {
