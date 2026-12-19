@@ -165,7 +165,7 @@ object ResonanceManager {
 
                 Http.transportClient.newCall(request).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        val bodyText = try { resp.body?.string().orEmpty() } catch (_: Exception) { "" }
+                        val bodyText = try { resp.body.string() } catch (_: Exception) { "" }
                         Log.w(TAG, "resonance $label failed: ${resp.code} - $bodyText")
                     } else {
                         Log.d(TAG, "resonance $label submitted")

@@ -451,7 +451,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
                 confirmed.currentMediaItemIndex == mirroredIndex &&
                 current?.mediaId == mirrored?.videoId &&
                 (entryId == null || mirrored?.queueEntryId == null || entryId == mirrored.queueEntryId)
-            val pending = sameAnchor && confirmed?.mediaItemCount != queueSnapshot.size
+            val pending = sameAnchor && confirmed.mediaItemCount != queueSnapshot.size
             val mode = resolveQueueRepeatMode(state.queueRepeatMode, player.repeatMode, confirmed?.repeatMode, !pending)
             return mode to pending
         }

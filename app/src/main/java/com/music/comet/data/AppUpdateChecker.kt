@@ -154,7 +154,7 @@ object AppUpdateChecker {
                 .url(if (isTv) recentReleasesUrl(repo) else latestReleaseUrl(repo))
                 .build()
             val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
+                if (!response.isSuccessful) null else response.body.string()
             } ?: return@runCatching null
             val parsed = json.parseToJsonElement(body)
             if (isTv) {
@@ -402,7 +402,7 @@ object AppUpdateChecker {
                 }
                 if (isTransient(response.code)) throw IOException("Download failed: HTTP ${response.code}")
                 check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
-                val body = response.body ?: throw IOException("Empty download body")
+                val body = response.body
 
                 // 206 continues the partial file, but only if it starts where
                 // we left off; a plain 200 means the server ignored the Range
@@ -523,16 +523,16 @@ object AppUpdateChecker {
             return
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        context.startActivity(
-            Intent(Intent.ACTION_INSTALL_PACKAGE)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                .addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_ACTIVITY_NEW_TASK,
-                ),
-        )
+        @Suppress("DEPRECATION")
+        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            .addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_ACTIVITY_NEW_TASK,
+            )
+        context.startActivity(installIntent)
     }
 
     /** Whether a downloaded APK's package is the one installed; an unreadable archive is not. */

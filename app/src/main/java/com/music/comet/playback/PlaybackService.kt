@@ -2988,7 +2988,7 @@ class PlaybackService : MediaLibraryService() {
                 val canCrossfade = standbyPlayer != null &&
                     (activePlayer.isPlaying || activePlayer.playbackState == Player.STATE_READY)
 
-                if (!canCrossfade || standbyPlayer == null) {
+                if (!canCrossfade) {
                     val pos = alignedPosition(activePlayer.currentPosition)
                     val wasPlaying = activePlayer.playWhenReady
                     activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
@@ -8031,7 +8031,7 @@ class PlaybackService : MediaLibraryService() {
                     if (playingRemotely) {
                         player?.currentMediaItem?.toSong()?.let {
                             val length = speakers.durationMs.takeIf { d -> d != C.TIME_UNSET && d > 0 }
-                                ?: (player?.duration ?: 0L)
+                                ?: player.duration
                             ListeningRecorder.onSample(it, length)
                         }
                     } else if (remoteSampling) {
@@ -8205,6 +8205,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        @Suppress("DEPRECATION")
         override fun buildAudioSink(
             context: Context,
             enableFloatOutput: Boolean,
@@ -9665,6 +9666,7 @@ class PlaybackService : MediaLibraryService() {
                 .setMaxVolume(100)
                 .build()
 
+            @Suppress("DEPRECATION")
             val DEVICE_VOLUME_COMMANDS = intArrayOf(
                 Player.COMMAND_GET_DEVICE_VOLUME,
                 Player.COMMAND_SET_DEVICE_VOLUME,
@@ -9797,6 +9799,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun setDeviceVolume(volume: Int) {
             when {
@@ -9814,6 +9817,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun increaseDeviceVolume() {
             when {
@@ -9831,6 +9835,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun decreaseDeviceVolume() {
             when {
@@ -9844,6 +9849,7 @@ class PlaybackService : MediaLibraryService() {
             if (!cast.active && !dac) super.setDeviceMuted(muted, flags)
         }
 
+        @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun setDeviceMuted(muted: Boolean) {
             if (!cast.active && !dac) super.setDeviceMuted(muted)
@@ -11037,12 +11043,12 @@ class PlaybackService : MediaLibraryService() {
                 // An expired row throws here; onSetMediaItems reports it and the
                 // failed future keeps the active queue.
                 val (context, index) = try {
-                    if (shuffleAll) autoShuffleSelection(selected!!.mediaId) else autoBrowseSelection(selected!!.mediaId)
+                    if (shuffleAll) autoShuffleSelection(selected.mediaId) else autoBrowseSelection(selected.mediaId)
                 } catch (expired: ExpiredBrowseContextException) {
                     // A row from a list this run no longer holds: the Google app's "For you"
                     // card keeps rows across restarts. Its list is loaded again, and the same
                     // row played from that.
-                    val fresh = refreshedRow(mediaSession, controller, selected!!.mediaId) ?: throw expired
+                    val fresh = refreshedRow(mediaSession, controller, selected.mediaId) ?: throw expired
                     return setMediaItemsFor(mediaSession, controller, listOf(fresh), 0, startPositionMs)
                 }
                 require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }

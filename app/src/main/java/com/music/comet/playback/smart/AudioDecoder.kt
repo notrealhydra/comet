@@ -249,6 +249,7 @@ object AudioDecoder {
                     val outputIndex = codec.dequeueOutputBuffer(bufferInfo, timeout)
                     if (outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break
                     timeout = 0L
+                    @Suppress("DEPRECATION")
                     when (outputIndex) {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val newFormat = codec.outputFormat

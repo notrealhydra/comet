@@ -148,8 +148,7 @@ class ModuleManager(private val sourceId: String) {
                             if (!resp.isSuccessful) {
                                 throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
                             }
-                            val body = resp.body?.string()
-                                ?: throw Exception("Empty body from ${redactModuleUrl(sourceUrl)}")
+                            val body = resp.body.string()
                             val modules = ModuleIndex.parseModules(json, body)
                             TrackLog.d(TAG, "  Parsed ${modules.size} modules")
                             modules
@@ -245,7 +244,7 @@ class ModuleManager(private val sourceId: String) {
                     if (!resp.isSuccessful) {
                         throw Exception("HTTP ${resp.code} downloading module ${module.id}")
                     }
-                    val body = resp.body ?: throw Exception("Empty body for module ${module.id}")
+                    val body = resp.body
                     val bytes = body.byteStream().use { readBounded(it, ModuleSandboxPolicy.MAX_MODULE_BYTES) }
                     bytes.toString(Charsets.UTF_8)
                 }

@@ -374,6 +374,7 @@ class BluetoothAudioTracker(private val context: Context) {
         val configs: List<Any?> = when (raw) {
             is Array<*> -> raw.toList()
             is Collection<*> -> raw.toList()
+            null -> emptyList()
             else -> emptyList()
         }
         configs.filterNotNull().map { config ->

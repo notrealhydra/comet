@@ -243,7 +243,7 @@ object ArtistFacts {
             // A 503 is MusicBrainz shedding load. Returning without stamping
             // [StoredArtist.genresAt] leaves the artist to be asked again.
             if (!response.isSuccessful) return
-            response.body?.string()
+            response.body.string()
         } ?: return
 
         val genres = genresFromMusicBrainz(body, name)
