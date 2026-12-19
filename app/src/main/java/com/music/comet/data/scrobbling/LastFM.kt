@@ -126,6 +126,14 @@ object LastFM {
             )
         }
 
+    suspend fun getMobileSession(username: String, password: String): Result<Authentication> =
+        runCatching {
+            postAndDecode<Authentication>(
+                method = "auth.getMobileSession",
+                extra = mapOf("username" to username, "password" to password),
+            )
+        }
+
     fun getAuthUrl(token: String): String {
         val config = runtimeConfig
         return if (config.endpoint == LIBREFM_API_ENDPOINT) {

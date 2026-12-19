@@ -79,6 +79,14 @@ object StreamContainer {
         return "$base$separator$REOPEN_PARAMETER=$transport$fragment"
     }
 
+    /** Whether [uri] already carries the manifest reopen marker added by [markedForManifestReopen]. */
+    fun hasManifestReopenMarker(uri: String): Boolean {
+        val withoutFragment = uri.substringBefore('#')
+        val query = withoutFragment.substringAfter('?', "")
+        if (query.isEmpty()) return false
+        return query.split('&').any { it.substringBefore('=') == REOPEN_PARAMETER }
+    }
+
     /**
      * The mime type Media3 needs to be told for [url], or null when it points
      * at ordinary audio and needs no telling.

@@ -3663,7 +3663,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeAccount(accountId: String) {
         val fallback = authStore.removeAccount(accountId)
         forgetListenerCache(accountId)
-        ListenTogether.leaveParty()
+        viewModelScope.launch { ListenTogether.leaveParty() }
         _googleAccounts.value = authStore.sessions
         if (fallback == null) { signOut(); return }
         selectProfile(fallback.accountId, fallback.activeProfileId ?: fallback.profiles.firstOrNull()?.profileId ?: return)
@@ -3871,7 +3871,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         authStore.signOut()
-        ListenTogether.leaveParty()
+        viewModelScope.launch { ListenTogether.leaveParty() }
         listenerCache.clear()
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing

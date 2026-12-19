@@ -725,7 +725,7 @@ internal const val EXTRA_LOCAL_PATH = "comet.localPath"
  * to the live queue and matching code.
  */
 private const val EXTRA_DURATION = "comet.durationText"
-private const val EXTRA_EXPLICIT = "comet.explicit"
+internal const val EXTRA_EXPLICIT = "comet.explicit"
 private const val EXTRA_IS_PODCAST = "comet.isPodcast"
 
 /**
