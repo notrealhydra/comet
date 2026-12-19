@@ -22,13 +22,13 @@ import java.util.Locale
  * The presence Discord renders from one [updateSong] call:
  *
  * ```
- *   Listening to BitChord          <- activityName, or the app's own name
+ *   Listening to Comet          <- activityName, or the app's own name
  *   ┌────┐  Song title             <- details
  *   │art │  Artist                 <- state
  *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
  *   [ Listen on YouTube Music ]    <- button 1
- *   [ Visit BitChord           ]   <- button 2
+ *   [ Visit Comet           ]   <- button 2
  * ```
  */
 class DiscordRPC(
@@ -85,17 +85,11 @@ class DiscordRPC(
 
         val buttonsList = mutableListOf<Pair<String, String>>()
         if (button1Visible) {
-            val resolvedText = resolveVariables(
-                button1Text.ifEmpty { DEFAULT_BUTTON_1 },
-                song,
-            )
+            val resolvedText = buttonLabel(button1Text, DEFAULT_BUTTON_1, song)
             buttonsList.add(resolvedText to watchUrl(song))
         }
         if (button2Visible) {
-            val resolvedText = resolveVariables(
-                button2Text.ifEmpty { DEFAULT_BUTTON_2 },
-                song,
-            )
+            val resolvedText = buttonLabel(button2Text, DEFAULT_BUTTON_2, song)
             buttonsList.add(resolvedText to PROJECT_URL)
         }
 
@@ -119,7 +113,7 @@ class DiscordRPC(
             //
             // A track with no artwork — or with artwork Discord can't reach,
             // which is anything that isn't an http URL — sends none, and Discord
-            // draws the BitChord application's own icon in its place.
+            // draws the Comet application's own icon in its place.
             // Discord fetches it with no fallback, so a YouTube cover goes at
             // the size every video has rather than one an old upload 404s on.
             largeImage = song.artworkAt(ART_PX)
@@ -146,14 +140,14 @@ class DiscordRPC(
     /**
      * The name Discord puts after "Listening to". Taken from the app's own
      * label so it tracks a rename, with the dev flavor's suffix dropped —
-     * a side-by-side dev install should still look like bitchord to everyone
+     * a side-by-side dev install should still look like Comet to everyone
      * else on Discord.
      */
     private fun appName(): String =
         context.getString(R.string.app_name).removeSuffix(" Dev")
 
     companion object {
-        const val PROJECT_URL = "https://github.com/sshcomet"
+        const val PROJECT_URL = "https://github.com/sshcomet/comet"
 
         const val DEFAULT_BUTTON_1 = "Listen on YouTube Music"
         const val DEFAULT_BUTTON_2 = "Visit Comet"
@@ -174,6 +168,23 @@ class DiscordRPC(
                 .replace("{artist_name}", song.artist)
                 .replace("{album_name}", song.albumName ?: "")
         }
+
+        /** Discord drops a whole activity whose button label isn't 1 to 32 characters. */
+        const val BUTTON_LABEL_MAX = 32
+
+        /**
+         * A button's label with its variables filled in, kept to what Discord
+         * accepts: cut to fit with an ellipsis, and [fallback] when it comes
+         * out empty (an {album_name} for a single), so a long song name never
+         * takes the whole card down (#1258).
+         */
+        fun buttonLabel(text: String, fallback: String, song: Song): String {
+            val label = resolveVariables(text.ifEmpty { fallback }, song).trim()
+            if (label.isEmpty()) return fallback
+            if (label.codePointCount(0, label.length) <= BUTTON_LABEL_MAX) return label
+            // By code point, so an emoji is never cut in half.
+            val end = label.offsetByCodePoints(0, BUTTON_LABEL_MAX - 1)
+            return label.substring(0, end).trimEnd() + "…"
+        }
     }
 }
-

@@ -62,6 +62,7 @@
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 # Ktor resolves serializers and engine pieces by type at runtime.
 -keep class io.ktor.** { *; }
+-dontwarn com.sun.nio.file.SensitivityWatchEventModifier
 # Our own @Serializable models, whole: kotlinx.serialization's bundled rules
 # cover the generated serializers, and keeping the classes too costs little.
 -keep @kotlinx.serialization.Serializable class com.music.comet.** { *; }

@@ -1113,10 +1113,10 @@
     <string name="unpin">Unpin</string>
     <string name="unsubscribe">Unsubscribe</string>
     <string name="update_available">Update available: v%1$s</string>
-    <string name="update_available_body">bitchord %1$s is available to download.</string>
-    <string name="update_downloading_body">Downloading bitchord %1$s…</string>
-    <string name="update_failed_body">Couldn’t download bitchord %1$s.</string>
-    <string name="update_ready_body">bitchord %1$s is ready to install.</string>
+    <string name="update_available_body">Comet %1$s is available to download.</string>
+    <string name="update_downloading_body">Downloading Comet %1$s…</string>
+    <string name="update_failed_body">Couldn’t download Comet %1$s.</string>
+    <string name="update_ready_body">Comet %1$s is ready to install.</string>
     <string name="upgrade_length_slack">Track length tolerance</string>
     <string name="upgrade_length_slack_footer">A larger tolerance accepts more source matches; a smaller tolerance is stricter. The default is 5 seconds.</string>
     <string name="upgrade_length_slack_subtitle">Maximum duration difference allowed for a replacement stream</string>
@@ -1424,4 +1424,16 @@
     <string name="shelf_sad">Sad</string>
     <string name="shelf_100_on_repeat">100% on repeat</string>
     <string name="shelf_new_albums_singles">New albums &amp; singles</string>
+    <string name="connect_track_not_portable">This track can\'t play on %1$s</string>
+    <string name="connect_now_playing_here">Playing here, from %1$s</string>
+    <string name="connect_addon_add">Add</string>
+    <string name="connect_addon_added_short">Added</string>
+    <string name="connect_addon_added">Added %1$s</string>
+    <string name="connect_addon_already">%1$s is already here</string>
+    <string name="connect_addon_failed">Couldn\'t add %1$s</string>
+    <string name="episodes">Episodes</string>
+    <string name="auto_party_leave_confirm">Tap again to leave</string>
+    <string name="auto_local_permission_title">Allow access to music on your phone</string>
+    <string name="auto_local_permission_subtitle">Open Comet on your phone to allow it</string>
+    <string name="auto_party_ended">The party has ended</string>
 </resources>

@@ -137,8 +137,8 @@ set_property(TARGET comet_usb APPEND PROPERTY LINK_DEPENDS
 
 # Host/emulator native tests are opt-in so ordinary app builds do not grow a
 # second test executable. The policy header has no libusb dependency.
-option(BCHORD_BUILD_NATIVE_TESTS "Build Comet native regression tests" OFF)
-if(BCHORD_BUILD_NATIVE_TESTS)
+option(COMET_BUILD_NATIVE_TESTS "Build Comet native regression tests" OFF)
+if(COMET_BUILD_NATIVE_TESTS)
     enable_testing()
     add_executable(iso_packet_policy_test tests/iso_packet_policy_test.cpp)
     target_include_directories(iso_packet_policy_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

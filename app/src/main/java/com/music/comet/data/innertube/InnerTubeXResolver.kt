@@ -153,7 +153,9 @@ object InnerTubeXResolver {
     }
 
     private val http = HttpClient(OkHttp) {
-        engine { preconfigured = Http.client }
+        // The shared transport, plus a look at each player answer for YouTube's
+        // own reason when it turns a client away: see [PlayabilityLog].
+        engine { preconfigured = Http.client.newBuilder().addInterceptor(PlayabilityLog.interceptor).build() }
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true })
         }
@@ -238,18 +240,23 @@ object InnerTubeXResolver {
         requireM4a: Boolean = false,
         uploaded: Boolean = false,
         premium: Boolean = false,
+        anonymousOnly: Boolean = false,
+        client: String? = null,
     ): Extracted? {
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
         // Premium's rung is ~256kbps; a ceiling under that couldn't keep it.
         val premiumOpus = premium && !requireM4a && maxKbps >= PREMIUM_OPUS_KBPS
+        // Stay compatible with innertubex-android v0.7.0 (no PlaybackClientCatalog or playbackClientOverrideId).
+        val effectiveExcluded = excludedFor(videoId) + skipClients +
+            (if (anonymousOnly) ACCOUNT_CLIENT_IDS else emptySet())
         val stream = extractor.extract(
             videoId = videoId,
             hints = ContentHints(isUploaded = true.takeIf { uploaded })
                 .withPremium(premiumOpus)
                 .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
-            excludedClients = excludedFor(videoId) + skipClients,
+            excludedClients = effectiveExcluded,
             audioQuality = when {
                 requireM4a -> AudioQuality.MP4
                 maxKbps <= LOW_KBPS -> AudioQuality.LOW
@@ -273,6 +280,33 @@ object InnerTubeXResolver {
         if (minted.size >= MAX_REMEMBERED) minted.clear()
         minted[extracted.url] = extracted
         return extracted
+    }
+
+    // ---- Signed in first ----------------------------------------------------
+
+    @Volatile
+    private var signedInFailures = 0
+
+    @Volatile
+    private var signedInPausedUntil = 0L
+
+    private fun isSignedInClient(profileId: String): Boolean =
+        profileId == SIGNED_IN_CLIENT || profileId.startsWith("${SIGNED_IN_CLIENT}__")
+
+    /**
+     * How a probe of a link from [profileId] went, so the signed-in ask learns
+     * when the account's links are refused. Other clients' links say nothing about it.
+     */
+    fun onProbed(profileId: String, playable: Boolean) {
+        if (!isSignedInClient(profileId)) return
+        if (playable) signedInFailures = 0 else onSignedInFirstFailed()
+    }
+
+    private fun onSignedInFirstFailed() {
+        if (++signedInFailures < SIGNED_IN_FAILURE_LIMIT) return
+        signedInFailures = 0
+        signedInPausedUntil = MonotonicClock.nowMs() + SIGNED_IN_PAUSE_MS
+        TrackLog.w(TAG, "signed-in $SIGNED_IN_CLIENT failed $SIGNED_IN_FAILURE_LIMIT times in a row; anonymous first for a while")
     }
 
     /** A music video's picture: a video-only stream, and the identity its fetch has to wear. */
@@ -314,6 +348,7 @@ object InnerTubeXResolver {
         maxHeight: Int,
         skipClients: Set<String> = emptySet(),
         ageRestricted: Boolean = false,
+        client: String? = null,
     ): VideoStream? {
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
@@ -398,6 +433,8 @@ object InnerTubeXResolver {
     fun onSessionChanged() {
         excluded.clear()
         minted.clear()
+        signedInFailures = 0
+        signedInPausedUntil = 0L
         // A new cookie or visitor means a new player config and PoToken binding.
         if (prefs != null) warm(0)
         _sessionGeneration.update { it + 1 }
@@ -416,6 +453,19 @@ object InnerTubeXResolver {
     /** Itag 774, Premium's Opus rung. */
     private const val PREMIUM_OPUS_KBPS = 256
     private const val EXCLUDE_MS = 10 * 60 * 1000L
+    const val VISIONOS_CLIENT = "VISIONOS_0_1"
+    private const val SIGNED_IN_CLIENT = "WEB_REMIX"
+    private const val SIGNED_IN_FAILURE_LIMIT = 3
+    private const val SIGNED_IN_PAUSE_MS = 30 * 60 * 1000L
+    private val ACCOUNT_CLIENT_IDS: Set<String> = setOf(
+        "WEB_REMIX",
+        "WEB",
+        "WEB_CREATOR",
+        "WEB_EMBEDDED_PLAYER",
+        "MWEB",
+        "TVHTML5",
+        "TVHTML5_SIMPLY",
+    )
     private const val MAX_REMEMBERED = 64
     /** Off the cold-start path; the first tap on a track is rarely sooner. */
     private const val WARM_DELAY_MS = 2_000L

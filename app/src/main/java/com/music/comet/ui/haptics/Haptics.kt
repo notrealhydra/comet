@@ -51,13 +51,22 @@ enum class Haptic {
      * one under it, like a thud. For a story's big reveal, not for controls.
      */
     Slam,
+
+    /**
+     * The track changed from outside the app's own controls: a headset button,
+     * the notification or the watch. Softer than [SkipNext], which is the
+     * listener pressing a button on the screen they are holding.
+     */
+    TrackChange,
 }
 
 /**
- * A handle on the device's motor, obtained with [rememberHaptics].
+ * The app-level haptic switch, kept in step with Comet's own setting.
  *
- * The phone's is the vibrator; a desktop has nothing to buzz, and its handle
- * does nothing.
+ * The system touch-feedback switch is checked separately by the Android
+ * implementation. Both have to be on for anything to buzz: the app switch is
+ * the one a listener can find without leaving the player.
  */
-
-/** `val haptics = rememberHaptics()`, then `haptics.play(Haptic.Select)`. */
+object HapticsSettings {
+    @Volatile var enabled: Boolean = true
+}

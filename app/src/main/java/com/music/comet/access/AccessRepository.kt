@@ -383,7 +383,7 @@ class AccessRepository(private val db: FirebaseFirestore) {
                 "priceLabel" to priceLabel.trim().take(60).ifEmpty { "Developer Access" },
                 "headline" to headline.trim().take(120).ifEmpty { "Comet Developer Access" },
                 "instructions" to instructions.trim().take(600).ifEmpty { "Contact the developer to unlock Comet." },
-                "contactInfo" to contactInfo.trim().take(200).ifEmpty { "https://github.com/sshcomet" },
+                "contactInfo" to contactInfo.trim().take(200).ifEmpty { "https://github.com/sshcomet/comet" },
                 "updatedBy" to adminUid,
                 "updatedAt" to FieldValue.serverTimestamp(),
             )

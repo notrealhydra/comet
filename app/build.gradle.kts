@@ -165,7 +165,7 @@ android {
     buildConfigField("String", "ADDON_AUTH_URL", "\"\"")
     buildConfigField("String", "LASTFM_API_KEY", "\"\"")
     buildConfigField("String", "LASTFM_SECRET", "\"\"")
-    buildConfigField("String", "LISTEN_TOGETHER_SERVER", "\"https://comet.kushagrasingh.in\"")
+    buildConfigField("String", "LISTEN_TOGETHER_SERVER", "\"https://bitchord-listen-together.onrender.com\"")
     buildConfigField("String", "UPDATE_APK_PREFIX", "\"Comet-\"")
   }
 
@@ -360,6 +360,9 @@ dependencies {
   implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
   implementation("io.ktor:ktor-client-websockets:$ktorVersion")
   implementation("io.ktor:ktor-client-logging:$ktorVersion")
+  implementation("io.ktor:ktor-server-cio:$ktorVersion")
+  implementation("io.ktor:ktor-server-websockets:$ktorVersion")
+  implementation("androidx.webkit:webkit:1.14.0")
 
   // Image Loading (Coil 3) & Visual Polish
   implementation("io.coil-kt.coil3:coil-compose:$coil3Version")

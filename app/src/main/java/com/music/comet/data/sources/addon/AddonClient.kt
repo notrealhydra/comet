@@ -103,7 +103,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             }
             if (!manifest.isPlayable) {
                 val declared = manifest.resources.joinToString(", ")
-                throw AddonException("This addon declares $declared — BitChord needs search")
+                throw AddonException("This addon declares $declared — Comet needs search")
             }
             if (manifest.requiresBitChordAuth) authRequired = true
             manifest
@@ -283,7 +283,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      *
      * Without it an addon holding an Atmos mix has no way to know it may serve
      * one, so it takes its default branch and sends stereo. That is the whole
-     * of why BitChord never heard Atmos from an addon: not a detection bug —
+     * of why Comet never heard Atmos from an addon: not a detection bug —
      * [AddonStream.isDolbyAtmos] reads every spelling an addon sends — but a
      * question that was never asked.
      *
@@ -427,7 +427,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         response.code == 404 -> throw AddonNotFound()
                         response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                         response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
+                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting Comet")
                         else -> retryAfterMs(response.header("Retry-After"), attempt)
                     }
                 }
@@ -457,7 +457,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         val parsed = url.toHttpUrlOrNull() ?: throw AddonException("Invalid addon URL")
         val loopback = parsed.host == "localhost" || parsed.host == "127.0.0.1" || parsed.host == "::1"
         if (!parsed.isHttps && !loopback) {
-            throw AddonException("This addon asks for BitChord verification but isn't using HTTPS")
+            throw AddonException("This addon asks for Comet verification but isn't using HTTPS")
         }
         return AddonAuth.headersFor(parsed.host, rejectedToken)
     }
@@ -550,7 +550,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          * to `…/addon.json/search`.
          */
         fun normalizeBase(raw: String): String {
-            val trimmed = raw.trim().trimEnd('/')
+            val trimmed = AddonUrlCodec.resolve(raw).trim().trimEnd('/')
             val lastSegment = trimmed.substringAfterLast('/', "")
             return if (lastSegment.endsWith(".json", ignoreCase = true) && trimmed.contains("://")) {
                 trimmed.dropLast(lastSegment.length).trimEnd('/')

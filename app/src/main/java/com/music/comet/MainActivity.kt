@@ -146,6 +146,7 @@ import com.music.comet.data.AppUpdateChecker
 import com.music.comet.data.LocalMediaRepository
 import com.music.comet.data.NerdStats
 import com.music.comet.data.TrackLog
+import com.music.comet.data.listentogether.JamInviteLink
 import com.music.comet.data.innertube.InnertubeParser
 import com.music.comet.data.model.BrowseType
 import com.music.comet.data.model.HomeShelf
@@ -432,6 +433,8 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
+        // Likewise for a Listen Together party invite link — see [JamInviteLink].
+        JamInviteLink.consume(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -439,7 +442,12 @@ class MainActivity : AppCompatActivity() {
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
+            val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
             val composeView = LocalView.current
+            DisposableEffect(composeView, keepScreenOn) {
+                composeView.keepScreenOn = keepScreenOn
+                onDispose { composeView.keepScreenOn = false }
+            }
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {
                 applyPerformanceMode(highPerformance, performanceRefreshRate, composeView)
             }
@@ -450,7 +458,7 @@ class MainActivity : AppCompatActivity() {
             }
             CometTheme(darkTheme = darkTheme, font = appFont) {
                 // The glass surfaces sample this layer, and a layer records only
-                // what is drawn into it — which, for BitChord, is a page that
+                // what is drawn into it — which, for Comet, is a page that
                 // paints no background of its own. Everywhere a page is not
                 // showing artwork the recording is transparent, so the glass had
                 // nothing to blur there and you saw straight through it to the
@@ -540,6 +548,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         PlayerDeepLink.consume(intent)
         MusicLink.consume(intent)
+        JamInviteLink.consume(intent)
     }
 }
 
@@ -1834,7 +1843,7 @@ private fun CometApp(
 
     /**
      * A YouTube Music link tapped elsewhere on the device, a link shared into
-     * BitChord, or "play something" said to the assistant — see [MusicLink].
+     * Comet, or "play something" said to the assistant — see [MusicLink].
      *
      * Keyed on the controller as well as the request, because a link is as
      * often as not what cold-starts the app: the session it has to play into is

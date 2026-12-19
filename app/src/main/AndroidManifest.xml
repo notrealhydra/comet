@@ -60,11 +60,16 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Android Auto's car-connection provider: whether the phone is in a car. See PlaybackService.inCar. -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
+
     <application
         android:name=".CometApplication"
         android:allowBackup="true"
         android:appCategory="audio"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -215,6 +220,16 @@
                 <data android:scheme="https" />
                 <data android:host="youtu.be" />
             </intent-filter>
+
+        <!-- Custom scheme for Listen Together invites on custom server deployments. -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data
+                android:scheme="comet"
+                android:host="party" />
+        </intent-filter>
 
             <!--
               Share → Comet, from YT Music's own share sheet or from
@@ -743,6 +758,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Covers for Android Auto's browse screens, which read only content://
+          artwork. Exported so the head unit can open it; it serves only covers
+          the media session handed out. See CarArtwork.
+        -->
+        <provider
+            android:name=".playback.CarArtworkProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <!-- Where the Cast framework asks how this app wants to cast. -->
         <meta-data

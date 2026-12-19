@@ -13,7 +13,9 @@ import com.music.comet.auth.sessionId
 import com.music.comet.auth.adjacentProfile
 import com.music.comet.data.AppUpdateChecker
 import com.music.comet.data.LocalMediaRepository
+import com.music.comet.connect.LanConnect
 import com.music.comet.data.LikeState
+import com.music.comet.data.listentogether.ListenTogether
 import com.music.comet.data.YtMusicRepository
 import com.music.comet.data.TopPicks
 import com.music.comet.data.AppleArtistPhotos
@@ -724,6 +726,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val previous = likeStatusOf(videoId)
         if (previous == status) return
         LikeState.set(videoId, status)
+        LanConnect.announceLike(videoId, status)
         viewModelScope.launch {
             YtMusicRepository.rate(videoId, status).fold(
                 onSuccess = {
@@ -738,6 +741,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onFailure = {
                     LikeState.set(videoId, previous)
+                    LanConnect.announceLike(videoId, previous)
                 },
             )
         }
@@ -1230,24 +1234,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         viewModelScope.launch {
             if (authStore.isSignedIn) {
-                val initialBatch = videoIds.take(50)
+                val batches = playlistImportBatches(videoIds)
+                val initialBatch = batches.firstOrNull().orEmpty()
                 YtMusicRepository.createPlaylist(
                     title = name,
                     privacy = privacy,
                     videoIds = initialBatch,
                 ).fold(
                     onSuccess = { playlistId ->
-                        if (videoIds.size > 50) {
-                            videoIds.drop(50).chunked(50).forEach { chunk ->
-                                YtMusicRepository.addToPlaylist(playlistId, chunk)
-                            }
+                        batches.drop(1).forEach { chunk ->
+                            YtMusicRepository.addToPlaylist(playlistId, chunk)
                         }
+                        val importedCount = batches.sumOf { it.size }
                         setPlaylistOwned("VL$playlistId", true)
                         libraryStale = true
                         val created = UserPlaylist(
                             playlistId = playlistId,
                             title = name,
-                            subtitle = "${videoIds.size} songs",
+                            subtitle = "$importedCount songs",
                             thumbnailUrl = null,
                         )
                         _playlists.value = listOf(created) +
@@ -1913,18 +1917,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             _topPicksLoading.value = _topPicks.value == null
-            val picks = buildTopPicks()?.takeIf { it.isNotEmpty() }
+            val built = buildTopPicks(
+                affinity = stored?.affinity.orEmpty(),
+                recent = stored?.recent.orEmpty(),
+            )?.takeIf { it.picks.isNotEmpty() }
             if (identity != listenerKey()) return@launch
             _topPicksLoading.value = false
-            if (picks == null) {
+            if (built == null) {
                 if (_topPicks.value == null) _topPicks.value = emptyList()
                 return@launch
             }
-            _topPicks.value = picks
+            _topPicks.value = built.picks
             topPicksSlotShown = slot
             withContext(Dispatchers.IO) {
                 runCatching {
-                    file.writeText(TopPicks.encode(TopPicks.Stored(identity, slot, picks, AppleArtistPhotos.snapshot())))
+                    file.writeText(
+                        TopPicks.encode(
+                            TopPicks.Stored(
+                                listener = identity,
+                                day = slot,
+                                picks = built.picks,
+                                photos = AppleArtistPhotos.snapshot(),
+                                affinity = built.affinity,
+                                recent = built.recent,
+                            ),
+                        ),
+                    )
                 }
             }
         }
@@ -1948,13 +1966,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun topPicksSlot(now: LocalDateTime = LocalDateTime.now()): String =
         "${now.toLocalDate()}T%02d".format(now.hour)
 
-    private suspend fun buildTopPicks(): List<TopPick>? {
+    private suspend fun buildTopPicks(
+        affinity: Map<String, Double>,
+        recent: List<String>,
+    ): TopPicks.Build? {
         // Home's first page may already hold the account's mixes; give it a
         // moment to land so the builder reads them off it instead of asking.
         val shelves = withTimeoutOrNull(8_000L) { _home.first { it !is UiState.Loading } }
             .let { (it as? UiState.Success)?.data.orEmpty() }
         return try {
-            TopPicks.build(shelves, localTaste())
+            TopPicks.build(
+                homeShelves = shelves,
+                local = localTaste(),
+                affinity = affinity,
+                recent = recent,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1971,6 +1997,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             artists = month.artists.take(10).map { ArtistRef(name = it.title, browseId = it.browseId) },
             songs = month.songs.take(5).map { it.song },
             genres = month.genres.take(3).map { it.title },
+            artistPlays = month.artists.mapNotNull { entry ->
+                entry.browseId?.let { id -> id to entry.plays }
+            }.toMap(),
         )
     }
 
@@ -3634,6 +3663,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeAccount(accountId: String) {
         val fallback = authStore.removeAccount(accountId)
         forgetListenerCache(accountId)
+        ListenTogether.leaveParty()
         _googleAccounts.value = authStore.sessions
         if (fallback == null) { signOut(); return }
         selectProfile(fallback.accountId, fallback.activeProfileId ?: fallback.profiles.firstOrNull()?.profileId ?: return)
@@ -3841,6 +3871,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         authStore.signOut()
+        ListenTogether.leaveParty()
         listenerCache.clear()
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing
@@ -3916,3 +3947,10 @@ internal fun lyricsLookupKey(
     order: List<LyricsSource>,
     prioritizeSyllableSync: Boolean,
 ): List<Any> = listOf(videoId, sources, order, prioritizeSyllableSync)
+
+/**
+ * Splits imported video IDs into deduplicated batches of 50 so a duplicate
+ * track ID never causes YouTube to reject an entire 50-track batch.
+ */
+internal fun playlistImportBatches(videoIds: List<String>): List<List<String>> =
+    videoIds.distinct().chunked(50)

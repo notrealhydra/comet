@@ -17,7 +17,7 @@ import java.nio.ByteOrder
 
 /**
  * Precision audio sink intercepting decoder PCM buffers before Media3's internal
- * processing pipeline can bypass BitChord's custom DSP chain.
+ * processing pipeline can bypass Comet's custom DSP chain.
  *
  * Architecture:
  * - In Precision Mode (for all supported linear PCM sources):
@@ -199,7 +199,12 @@ class PrecisionAudioSink(
                     .setPcmEncoding(targetEncoding.toMedia3PcmEncoding())
                     .build()
 
-                val delegateConfig = forwardConfig(delegateFormat, audioSinkConfig)
+                val delegateConfig = AudioSink.AudioSinkConfig.Builder(delegateFormat)
+                    .setPreferredBufferSizeOverride(audioSinkConfig.preferredBufferSizeOverride)
+                    .setOutputChannelMapping(audioSinkConfig.outputChannelMapping)
+                    .setTimeline(audioSinkConfig.timeline)
+                    .setMediaPeriodId(audioSinkConfig.mediaPeriodId)
+                    .build()
 
                 try {
                     delegate.configure(delegateConfig)
@@ -222,7 +227,12 @@ class PrecisionAudioSink(
                     // If the Float32 delegate config failed, try PCM16 before aborting precision
                     if (targetEncoding != PcmEncoding.PCM_16BIT) {
                         try {
-                            val fallbackPcm16Config = forwardConfig(pcm16Format, audioSinkConfig)
+                            val fallbackPcm16Config = AudioSink.AudioSinkConfig.Builder(pcm16Format)
+                                .setPreferredBufferSizeOverride(audioSinkConfig.preferredBufferSizeOverride)
+                                .setOutputChannelMapping(audioSinkConfig.outputChannelMapping)
+                                .setTimeline(audioSinkConfig.timeline)
+                                .setMediaPeriodId(audioSinkConfig.mediaPeriodId)
+                                .build()
                             delegate.configure(fallbackPcm16Config)
                             inputPcmEncoding = encoding
                             targetOutputEncoding = PcmEncoding.PCM_16BIT
@@ -281,13 +291,6 @@ class PrecisionAudioSink(
             delegateEncoding = format.pcmEncoding,
         )
     }
-
-    private fun forwardConfig(format: Format, source: AudioSink.AudioSinkConfig): AudioSink.AudioSinkConfig =
-        AudioSink.AudioSinkConfig.Builder(format)
-            .setOutputChannelMapping(source.outputChannelMapping)
-            .setTimeline(source.timeline)
-            .setMediaPeriodId(source.mediaPeriodId)
-            .build()
 
     override fun handleBuffer(
         inputBuffer: ByteBuffer,
@@ -406,6 +409,8 @@ class PrecisionAudioSink(
             }
 
             // Process normalized Float32 samples through custom DSP chain
+            dspChain.karaoke.blockTrackUs =
+                if (loopBlockUs == C.TIME_UNSET) C.TIME_UNSET else loopBlockUs - loop.streamOffsetUs
             dspChain.process(audioBlock)
 
             // Encode processed samples to target PCM output buffer (Float32 or PCM16)
@@ -506,7 +511,8 @@ class PrecisionAudioSink(
             port.positionUs = position - port.streamOffsetUs
             port.positionNanos = System.nanoTime()
         }
-        return position
+        // Karaoke holds the audio back a fixed amount; the player is told what is heard.
+        return position - dspChain.karaoke.latencyUs
     }
 
     // ---- The Automix loop mix ---------------------------------------------------------------

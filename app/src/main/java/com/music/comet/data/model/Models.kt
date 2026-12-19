@@ -88,7 +88,7 @@ data class Song(
      * Explicit content or file URI for local device tracks or downloaded audio.
      */
     val localUri: String? = null,
-    /** A premium rendition marker recorded by BitChord for its Downloads list. */
+    /** A premium rendition marker recorded by Comet for its Downloads list. */
     val downloadFormat: String? = null,
     /**
      * Real filesystem path backing [localUri], when MediaStore exposes one.
@@ -143,6 +143,11 @@ data class Song(
     val playbackSourceType: PlaybackSourceType? = null,
     /** Browse id for an album, playlist, or other source page. */
     val playbackSourceId: String? = null,
+    /**
+     * Whether this row is a real podcast episode (rather than a song or an
+     * audio upload stamped `PODCAST_EPISODE`).
+     */
+    val isPodcast: Boolean = false,
     /**
      * Feedback token extracted from the watch-queue row's menu — used to remove
      * this entry from the account's listening history on YouTube Music. Null on
@@ -421,7 +426,7 @@ const val NOTIFICATION_ART_PX = 544
 const val PLAYER_ART_PX = 1200
 
 /** Memory-cache namespace shared by the player and same-resolution widgets. */
-const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "bitchord_player_art_px"
+const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "comet_player_art_px"
 
 enum class BrowseType { ALBUM, ARTIST, PLAYLIST, OTHER }
 
@@ -601,6 +606,8 @@ private fun HomeShelf.browseKeys(): Set<String> = items.mapNotNullTo(HashSet()) 
 data class HomeFeed(
     val shelves: List<HomeShelf>,
     val continuation: String?,
+    /** The mood chips across the top of YouTube Music's Home; only the first page has them. */
+    val chips: List<HomeChip> = emptyList(),
 )
 
 /** One server-defined group of the buttons shown on Explore. */
@@ -789,6 +796,13 @@ data class SongMenu(
     val inLibrary: Boolean,
     val addToLibraryToken: String?,
     val removeFromLibraryToken: String?,
+)
+
+/** One filter chip across the top of YouTube Music's home feed. */
+data class HomeChip(
+    val title: String,
+    /** Opaque browse params YouTube expects when this chip is selected. */
+    val params: String,
 )
 
 sealed interface UiState<out T> {

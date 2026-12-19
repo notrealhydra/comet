@@ -88,7 +88,7 @@ data class PaywallConfig(
     val priceLabel: String = "Developer Access",
     val headline: String = "Comet Developer Access",
     val instructions: String = "Your account needs developer approval to unlock full music playback on Comet.",
-    val contactInfo: String = "https://github.com/sshcomet",
+    val contactInfo: String = "https://github.com/sshcomet/comet",
     val updatedBy: String = "",
     val updatedAt: Timestamp? = null,
 )

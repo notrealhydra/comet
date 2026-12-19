@@ -102,7 +102,7 @@ object SourceResolver {
     }
 
     /**
-     * @param uri a `bitchord://source?...` URI as built by [SourceRegistry.trackUri].
+     * @param uri a `comet://source?...` URI as built by [SourceRegistry.trackUri].
      * @return the stream, or null when nothing enabled could serve the track.
      */
     suspend fun resolve(uri: Uri): SourceStream? {
@@ -236,7 +236,7 @@ object SourceResolver {
         if (pinned != null) {
             attempt(pinned) {
                 if (picked) {
-                    pinned.stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
+                    (pinned as AddonSource).stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
                 } else {
                     pinned.stream(trackId, request)
                 }
@@ -266,7 +266,7 @@ object SourceResolver {
      *
      * A YouTube track keeps its bare video id rather than a
      * [SourceRegistry.trackKey] — see [YouTubeSource] for why — so it reaches
-     * playback as `bitchord://watch?v=…` and never passes through [resolve].
+     * playback as `comet://watch?v=…` and never passes through [resolve].
      * Without this, ordering a source above YouTube did nothing for anything
      * *queued* from YouTube: the library, a playlist, radio, the home feed —
      * which is very nearly everything. The list said "prefer my server" and
@@ -303,6 +303,92 @@ object SourceResolver {
                 " at ${stream.format.summary}" + if (stream.belowRequest) " (below request)" else "",
         )
         return stream
+    }
+
+    /**
+     * The audio row an enabled addon holds for [target], for "Replace music
+     * videos with tracks", or null when no addon has it.
+     *
+     * A row, not a stream: the caller is replacing a music-video queue entry
+     * with the catalogue track, and the ordinary playback path resolves and
+     * upgrades the stream from it later. Nothing is length-checked here beyond
+     * [TrackMatcher]'s own comparison, so the same file checks that guard every
+     * other addon stream still run when this row actually plays.
+     *
+     * Every addon is asked at once, so two catalogues cost the quicker one's
+     * round trip rather than the sum. A video target is matched with
+     * [TrackMatcher.bestOfficialAudioForVideo] after the ordinary matcher,
+     * because a music video can legitimately run longer than its audio release.
+     */
+    suspend fun addonAudioFor(target: TrackMatcher.Target): Song? {
+        if (target.title.isBlank()) return null
+        val addons = SourceRegistry.activeForPlayback().filter { it.kind == SourceKind.ADDON }
+        if (addons.isEmpty()) return null
+        return audioTrackAcross(addons, target)
+    }
+
+    /**
+     * The same lookup as [addonAudioFor], over [sources] rather than the
+     * registry. Kept separate so the race can be tested without a configured
+     * source list.
+     */
+    internal suspend fun audioTrackAcross(
+        sources: List<MusicSource>,
+        target: TrackMatcher.Target,
+    ): Song? = coroutineScope {
+        val queries = TrackMatcher.queries(target)
+        if (queries.isEmpty()) return@coroutineScope null
+        val rank = sources.withIndex().associate { (index, source) -> source to index }
+        val request = requestForNow()
+        val running: MutableList<Deferred<Pair<MusicSource, Song?>>> = sources.map { source ->
+            async {
+                source to searchAudioTrack(source, queries, target, request)
+            }
+        }.toMutableList()
+        try {
+            while (running.isNotEmpty()) {
+                val first = select<Deferred<Pair<MusicSource, Song?>>> {
+                    running.forEach { candidate -> candidate.onAwait { candidate } }
+                }
+                // Fold in anything that crossed the line while that one was
+                // awaited, so registry order still decides between answers
+                // that arrived together.
+                val ready = listOf(first) + running.filter { it !== first && it.isCompleted }
+                running.removeAll(ready.toSet())
+                val winner = ready
+                    .map { it.await() }
+                    .filter { it.second != null }
+                    .minByOrNull { rank.getValue(it.first) }
+                if (winner != null) return@coroutineScope winner.second
+            }
+            null
+        } finally {
+            running.forEach { it.cancel() }
+        }
+    }
+
+    private suspend fun searchAudioTrack(
+        source: MusicSource,
+        queries: List<String>,
+        target: TrackMatcher.Target,
+        request: StreamRequest,
+    ): Song? {
+        for (query in queries) {
+            val candidates = attempt(source) {
+                source.search(
+                    query,
+                    limit = MATCH_CANDIDATES,
+                    request = request,
+                    target = target,
+                )
+            } ?: return null
+            val audio = candidates.filterNot { it.isVideo }
+            TrackMatcher.best(audio, target)?.let { return it }
+            if (target.isVideo) {
+                TrackMatcher.bestOfficialAudioForVideo(audio, target)?.let { return it }
+            }
+        }
+        return null
     }
 
     /**

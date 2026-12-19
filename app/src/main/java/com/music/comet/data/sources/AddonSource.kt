@@ -2,6 +2,7 @@ package com.music.comet.data.sources
 
 import com.music.comet.data.TrackLog
 import com.music.comet.data.model.Song
+import com.music.comet.data.proxy.ProxyRouter
 import com.music.comet.data.settings.AppSettings
 import com.music.comet.data.sources.addon.AddonAuth
 import com.music.comet.data.sources.addon.AddonClient
@@ -176,7 +177,7 @@ class AddonSource(
                 // fails, and the reason is only in the log. One that doesn't ask
                 // is out of date, which the row flags on its own line, but works.
                 if (manifest.requiresBitChordAuth) client.checkAuth().exceptionOrNull()?.let { failure ->
-                    val reason = failure.message ?: "BitChord couldn't verify this device"
+                    val reason = failure.message ?: "Comet couldn't verify this device"
                     return@fold if (failure is AddonUnavailable) {
                         SourceHealth.Unreachable(reason)
                     } else {
@@ -404,7 +405,7 @@ class AddonSource(
         if (answer.isEncrypted) {
             TrackLog.w(
                 TAG,
-                "${config.displayName}: $trackId came back encrypted, which BitChord never asked for — passing",
+                "${config.displayName}: $trackId came back encrypted, which Comet never asked for — passing",
             )
             return null
         }
@@ -425,6 +426,11 @@ class AddonSource(
         // extractor and fails as an unreadable container. The addon told us
         // what it is; the player only needed to be passed it on.
         answer.transport?.let { StreamContainer.declare(url, it) }
+
+        // The URL is usually a CDN, not the addon's own host. Remember it so
+        // the playback and download fetches follow the same proxy decision as
+        // the request that produced it.
+        ProxyRouter.rememberStreamHost(config.id, url)
 
         return SourceStream(
             url = url,

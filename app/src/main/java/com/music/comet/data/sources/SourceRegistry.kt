@@ -5,7 +5,13 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
 import com.music.comet.auth.EncryptedPrefs
+import com.music.comet.data.Http
 import com.music.comet.data.TrackLog
+import com.music.comet.data.proxy.ProxyConfig
+import com.music.comet.data.proxy.ProxyRouter
+import com.music.comet.data.proxy.SourceProxy
+import com.music.comet.data.proxy.SourceRoute
+import com.music.comet.data.sources.addon.AddonUrlCodec
 import com.music.comet.data.settings.AppSettings
 import com.music.comet.data.settings.permits
 import com.music.comet.data.sources.addon.AddonAuth
@@ -38,6 +44,8 @@ data class SourceConfig(
     /** What the user called it. Blank falls back to the server's host, or the kind's own label. */
     val label: String = "",
     val baseUrl: String = "",
+    /** This source's own proxy decision (INHERIT, DIRECT, or CUSTOM). */
+    val proxy: SourceProxy = SourceProxy(),
     /** JioSaavn is opt-in because catalogue matches can select the wrong recording. */
     val enabled: Boolean = kind != SourceKind.JIOSAAVN,
     /**
@@ -405,7 +413,14 @@ object SourceRegistry {
      * and not just the one with a text field.
      */
     private fun SourceConfig.tidied(): SourceConfig =
-        if (kind == SourceKind.ADDON) copy(baseUrl = AddonClient.normalizeBase(baseUrl)) else this
+        if (kind == SourceKind.ADDON) {
+            copy(
+                baseUrl = AddonClient.normalizeBase(baseUrl),
+                proxy = proxy.normalized(),
+            )
+        } else {
+            copy(proxy = proxy.normalized())
+        }
 
     fun remove(configId: String) {
         val target = config(configId) ?: return
@@ -458,6 +473,19 @@ object SourceRegistry {
 
     private fun publish(next: List<SourceConfig>, persist: Boolean = true) {
         configs.value = next
+        val proxyRoutes = next
+            .filter { it.kind.isUserAdded && it.baseUrl.isNotBlank() }
+            .mapNotNull { config ->
+                ProxyRouter.hostOf(config.baseUrl)?.let { host ->
+                    SourceRoute(
+                        sourceId = config.id,
+                        host = host,
+                        mode = config.proxy.mode,
+                        config = config.proxy.customConfig() ?: ProxyConfig(),
+                    )
+                }
+            }
+        if (ProxyRouter.setSourceRoutes(proxyRoutes)) Http.evictConnections()
         // Rebuilt against the previous map so that an untouched source keeps
         // the instance it already had, rather than being replaced by an
         // identical-but-cold one every time an unrelated row is toggled.
@@ -561,7 +589,7 @@ object SourceRegistry {
      * so a malformed entry still compares equal to itself.
      */
     private fun canonicalUrl(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/')
+        val trimmed = AddonUrlCodec.resolve(raw).trim().trimEnd('/')
         val parsed = trimmed.toHttpUrlOrNull() ?: return trimmed
         val path = parsed.encodedPath.trimEnd('/')
         val query = parsed.encodedQuery?.let { "?$it" }.orEmpty()
@@ -624,7 +652,7 @@ object SourceRegistry {
     /** The playback URI for a source-backed track; [PlaybackService] resolves it at open time. */
     fun trackUri(configId: String, trackId: String): String =
         Uri.Builder()
-            .scheme("bitchord")
+            .scheme("comet")
             .authority("source")
             .appendQueryParameter("s", configId)
             .appendQueryParameter("t", trackId)

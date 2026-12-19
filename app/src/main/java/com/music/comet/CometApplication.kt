@@ -18,6 +18,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.comet.auth.AuthStore
 import com.music.comet.data.DebugLog
+import com.music.comet.data.Http
 import com.music.comet.data.YouTubeThumbnailFallback
 import com.music.comet.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
@@ -34,6 +35,7 @@ import com.music.comet.playback.BoundedContextPersistence
 import com.music.comet.playback.OriginalVersion
 import com.music.comet.data.innertube.Innertube
 import com.music.comet.data.innertube.AndroidStreamHooks
+import com.music.comet.data.listentogether.ListenTogether
 import com.music.comet.data.scrobbling.LastFM
 import com.music.comet.data.scrobbling.ScrobbleRetry
 import com.music.comet.data.settings.AppSettings
@@ -71,6 +73,7 @@ class CometApplication : Application(), SingletonImageLoader.Factory, Configurat
         AndroidStreamHooks.installEarly()
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.music.comet.ui.AppUi.install(com.music.comet.ui.AndroidAppUiHost)
+        com.music.comet.connect.LanConnect.init(this)
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
         if (BuildConfig.DEBUG) {
@@ -153,8 +156,8 @@ class CometApplication : Application(), SingletonImageLoader.Factory, Configurat
         // The durable scrobble queue: it has to be open before the first listen
         // can be accepted, and delivery starts from the flush below.
         ScrobbleRetry.install(this)
-        // After AppSettings: fetches Automix's models as soon as Automix is on,
-        // rather than waiting for the first song it would mix.
+        // After AppSettings: fetches Karaoke/Automix's models as soon as enabled.
+        com.music.comet.playback.karaoke.KaraokeDevice.install(this)
         com.music.comet.playback.smart.AutomixModels.install(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
@@ -162,9 +165,11 @@ class CometApplication : Application(), SingletonImageLoader.Factory, Configurat
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.comet.playback.audio.LosslessOutput.init(this)
+        ListenTogether.init(this)
         SearchHistory.init(this)
         LastPlayed.init(this)
         BoundedContextPersistence.init(this)
+        com.music.comet.playback.PartyPersonalQueueStash.init(this)
         // Which tracks the listener has reverted to YouTube's own upload. Read
         // by [Song.toMediaItem], so it has to be open before the restart
         // snapshot below is turned back into queue items.
@@ -253,13 +258,14 @@ class CometApplication : Application(), SingletonImageLoader.Factory, Configurat
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
     private val coilHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        Http.transportClient.newBuilder()
+            .dispatcher(okhttp3.Dispatcher())
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()
                         .header(
                             "User-Agent",
-                            "Comet/${BuildConfig.VERSION_NAME} (Android; +https://github.com/sshcomet)",
+                            "Comet/${BuildConfig.VERSION_NAME} (Android; +https://github.com/sshcomet/comet)",
                         )
                         .build(),
                 )

@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  */
 private const val LYRICS_TIMEOUT_SECONDS = 6L
 
-internal const val LYRICS_AGENT = "Comet (https://github.com/sshcomet)"
+internal const val LYRICS_AGENT = "Comet (https://github.com/sshcomet/comet)"
 
 val lyricsJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
