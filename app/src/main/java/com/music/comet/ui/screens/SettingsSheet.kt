@@ -217,6 +217,11 @@ fun SettingsScreen(
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
     onWearOs: () -> Unit,
+    onOpenListenTogether: () -> Unit = {},
+    onOpenLanConnect: () -> Unit = {},
+    onOpenProxy: () -> Unit = {},
+    onOpenKaraoke: () -> Unit = {},
+    onOpenResonance: () -> Unit = {},
     onSpotifyCanvasAuth: () -> Unit,
     onAppLanguage: () -> Unit,
     onEditSignatureApi: () -> Unit,
@@ -423,11 +428,6 @@ fun SettingsScreen(
     }
     var showListenBrainzTokenDialog by remember { mutableStateOf(false) }
     var showLastfmLoginDialog by remember { mutableStateOf(false) }
-    var showListenTogetherDialog by remember { mutableStateOf(false) }
-    var showLanConnectDialog by remember { mutableStateOf(false) }
-    var showProxyDialog by remember { mutableStateOf(false) }
-    var showKaraokeDialog by remember { mutableStateOf(false) }
-    var showResonanceDialog by remember { mutableStateOf(false) }
     val partyState by ListenTogether.state.collectAsStateWithLifecycle()
     val lanEnabled by LanConnect.enabled.collectAsStateWithLifecycle()
     val lanPeers by LanConnect.peers.collectAsStateWithLifecycle()
@@ -536,11 +536,12 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Groups,
                         title = "Listen Together",
                         subtitle = if (partyState.inParty) {
-                            "Party ${partyState.code} · ${partyState.members.size}/${partyState.maxMembers} members"
+                            "${partyState.members.size}/${partyState.maxMembers} members"
                         } else {
                             "Start or join a synchronized listening party"
                         },
-                        onClick = { showListenTogetherDialog = true },
+                        value = partyState.code,
+                        onClick = onOpenListenTogether,
                     )
                 }
                 row("LAN Connect", "connect", "desktop", "pc", "speaker", "pair", "wifi") {
@@ -550,9 +551,10 @@ fun SettingsScreen(
                         subtitle = when {
                             lanPairing != null -> "Pairing request waiting (${lanPairing?.code.orEmpty()})"
                             lanEnabled -> "${lanPeers.size} online · ${lanPaired.size} paired"
-                            else -> "Off"
+                            else -> "Discoverable on local Wi-Fi when on"
                         },
-                        onClick = { showLanConnectDialog = true },
+                        value = if (lanEnabled) "On" else "Off",
+                        onClick = onOpenLanConnect,
                     )
                 }
                 row("Proxy", "network", "http", "https", "socks", "socks5") {
@@ -560,23 +562,25 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Public,
                         title = "Proxy",
                         subtitle = if (proxyEnabled && proxyHost.isNotBlank() && proxyPort > 0) {
-                            "${proxyProtocol.name} $proxyHost:$proxyPort"
+                            "$proxyHost:$proxyPort"
                         } else {
-                            "Off"
+                            "Route HTTP and HTTPS traffic through a proxy"
                         },
-                        onClick = { showProxyDialog = true },
+                        value = if (proxyEnabled && proxyHost.isNotBlank() && proxyPort > 0) proxyProtocol.name else "Off",
+                        onClick = onOpenProxy,
                     )
                 }
                 row("Resonance scrobbling", "scrobble", "resonance", "self-hosted") {
                     SettingsRow(
                         icon = Icons.Rounded.Sync,
                         title = "Resonance scrobbling",
-                        subtitle = if (resonanceEnabled) {
-                            resonanceUsername.takeIf { it.isNotBlank() }?.let { "Enabled ($it)" } ?: "Enabled"
+                        subtitle = if (resonanceEnabled && resonanceUsername.isNotBlank()) {
+                            resonanceUsername
                         } else {
-                            "Off"
+                            "Scrobble plays to a self-hosted server"
                         },
-                        onClick = { showResonanceDialog = true },
+                        value = if (resonanceEnabled) "On" else "Off",
+                        onClick = onOpenResonance,
                     )
                 }
                 row("Auto-update builds", "update", "auto update", "new build", "release", "version") {
@@ -1131,7 +1135,7 @@ fun SettingsScreen(
                         karaokeEnabled && karaokeStatus == KaraokeStatus.Failed -> "Failed on this track"
                         else -> "Enabled · Tap to mix stems"
                     },
-                    onClick = { showKaraokeDialog = true },
+                    onClick = onOpenKaraoke,
                 )
             }
             row("Auto-play on Bluetooth", "bluetooth", "resume", "headset", "headphones") {
@@ -2352,22 +2356,6 @@ fun SettingsScreen(
                 }
             },
         )
-    }
-
-    if (showListenTogetherDialog) {
-        ListenTogetherSettingsDialog(onDismiss = { showListenTogetherDialog = false })
-    }
-    if (showLanConnectDialog) {
-        LanConnectSettingsDialog(onDismiss = { showLanConnectDialog = false })
-    }
-    if (showProxyDialog) {
-        ProxySettingsDialog(onDismiss = { showProxyDialog = false })
-    }
-    if (showKaraokeDialog) {
-        KaraokeMixerDialog(onDismiss = { showKaraokeDialog = false })
-    }
-    if (showResonanceDialog) {
-        ResonanceSettingsDialog(onDismiss = { showResonanceDialog = false })
     }
 
     if (showListenBrainzTokenDialog) {

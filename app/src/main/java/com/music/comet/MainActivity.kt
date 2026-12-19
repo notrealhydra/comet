@@ -184,6 +184,11 @@ import com.music.comet.ui.navigation.AppRoute
 import com.music.comet.ui.screens.EqualizerPresetPage
 import com.music.comet.ui.screens.SettingsChoicePage
 import com.music.comet.ui.components.SpotifyImportAlert
+import com.music.comet.ui.screens.KaraokeSettingsScreen
+import com.music.comet.ui.screens.LanConnectSettingsScreen
+import com.music.comet.ui.screens.ListenTogetherSettingsScreen
+import com.music.comet.ui.screens.ProxySettingsScreen
+import com.music.comet.ui.screens.ResonanceSettingsScreen
 import com.music.comet.ui.screens.WearOsScreen
 import com.music.comet.ui.screens.DriveBackupScreen
 import com.music.comet.ui.screens.DriveDevicesScreen
@@ -3018,6 +3023,16 @@ private fun CometApp(
                             )
                         } else if (pageRoute == AppRoute.WearOs) {
                             WearOsScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.ListenTogether) {
+                            ListenTogetherSettingsScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.LanConnect) {
+                            LanConnectSettingsScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.Proxy) {
+                            ProxySettingsScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.Karaoke) {
+                            KaraokeSettingsScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.Resonance) {
+                            ResonanceSettingsScreen(contentPadding = listPadding)
                         } else if (pageRoute == AppRoute.DriveBackup) {
                             DriveBackupScreen(
                                 contentPadding = listPadding,
@@ -3075,6 +3090,11 @@ private fun CometApp(
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onWearOs = { navigator.push(AppRoute.WearOs) },
+                                onOpenListenTogether = { navigator.push(AppRoute.ListenTogether) },
+                                onOpenLanConnect = { navigator.push(AppRoute.LanConnect) },
+                                onOpenProxy = { navigator.push(AppRoute.Proxy) },
+                                onOpenKaraoke = { navigator.push(AppRoute.Karaoke) },
+                                onOpenResonance = { navigator.push(AppRoute.Resonance) },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
@@ -3837,6 +3857,11 @@ private fun CometApp(
                         AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
+                        AppRoute.ListenTogether -> "Listen Together"
+                        AppRoute.LanConnect -> "LAN Connect"
+                        AppRoute.Proxy -> "Proxy"
+                        AppRoute.Karaoke -> "Karaoke"
+                        AppRoute.Resonance -> "Resonance"
                         AppRoute.DriveBackup -> stringResource(R.string.drive_backup_title)
                         AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                         AppRoute.Equalizer -> stringResource(R.string.equalizer)

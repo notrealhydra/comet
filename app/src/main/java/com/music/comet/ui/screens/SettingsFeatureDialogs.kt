@@ -4,31 +4,36 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonRemove
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,11 +42,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.comet.connect.LanConnect
@@ -56,13 +62,101 @@ import com.music.comet.data.scrobbling.ResonanceManager
 import com.music.comet.data.settings.AppSettings
 import com.music.comet.playback.karaoke.KaraokeDevice
 import com.music.comet.ui.components.IosSwitch
+import com.music.comet.ui.components.PillTextField
 import com.music.comet.ui.player.KaraokeStatus
 import com.music.comet.ui.player.KaraokeStem
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Centered accent action row inside a [SettingsGroup], matching [DestructiveRow]'s rhythm. */
 @Composable
-internal fun ListenTogetherSettingsDialog(onDismiss: () -> Unit) {
+private fun AccentActionRow(
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 14.dp, horizontal = ROW_INSET),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Labelled [PillTextField] laid out cleanly inside a [SettingsGroup] card. */
+@Composable
+private fun SettingsFieldRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = label,
+    enabled: Boolean = true,
+    isPassword: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+        )
+        PillTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            enabled = enabled,
+            isPassword = isPassword,
+            container = MaterialTheme.colorScheme.background,
+            keyboardOptions = keyboardOptions,
+        )
+    }
+}
+
+/** Subtle status line inside a [SettingsGroup] footer or card body. */
+@Composable
+private fun StatusMessageRow(
+    message: String,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = color,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun FullDivider() {
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+}
+
+// ---------------------------------------------------------------------------
+// Listen Together
+// ---------------------------------------------------------------------------
+
+@Composable
+fun ListenTogetherSettingsScreen(
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by ListenTogether.state.collectAsStateWithLifecycle()
@@ -74,272 +168,252 @@ internal fun ListenTogetherSettingsDialog(onDismiss: () -> Unit) {
     var serverInput by remember(customServer) { mutableStateOf(customServer) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-
     val activeError = message ?: state.error
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Listen Together") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
+        SettingsPageTitle("Listen Together")
+
+        if (activeError != null) {
+            SettingsGroup(topSpacing = 0.dp) {
+                StatusMessageRow(
+                    message = activeError,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+
+        if (state.inParty) {
+            val code = state.code.orEmpty()
+            val inviteUrl = ListenTogether.inviteLink(code)
+            val isHost = state.you?.isHost == true
+
+            SettingsGroup(
+                header = "Current party",
+                footer = "Share the code or invite link so friends listen in sync with your queue.",
+                topSpacing = if (activeError == null) 0.dp else 16.dp,
             ) {
-                if (!ListenTogether.canJoin()) {
-                    Text(
-                        text = "Sign in to your account to create or join a party.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (activeError != null) {
-                    Text(
-                        text = activeError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                if (state.inParty) {
-                    val code = state.code.orEmpty()
-                    val inviteUrl = ListenTogether.inviteLink(code)
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Party code: $code",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "${state.connection.name} · ${state.members.size}/${state.maxMembers} members" +
-                                        if (state.clockSynced) " · ${state.roundTripMs}ms" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("Party invite", inviteUrl))
-                                Toast.makeText(context, "Invite link copied", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy invite link")
-                            }
-                        }
-                    }
-
-                    val isHost = state.you?.isHost == true
-                    if (isHost) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Host-only control", style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    "Only you can control playback and queue",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                SettingsRow(
+                    icon = Icons.Rounded.Groups,
+                    title = "Party code",
+                    subtitle = "${state.connection.name} · ${state.members.size}/${state.maxMembers} members" +
+                        if (state.clockSynced) " · ${state.roundTripMs}ms" else "",
+                    value = code,
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy invite link",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Party invite", inviteUrl))
+                        Toast.makeText(context, "Invite link copied", Toast.LENGTH_SHORT).show()
+                    },
+                )
+                if (isHost) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Host-only control",
+                        subtitle = "Only you can control playback and the queue",
+                        trailing = {
                             IosSwitch(
                                 checked = state.hostOnlyControl,
                                 onCheckedChange = { ListenTogether.setHostOnlyControl(it) },
                             )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("Shared autoplay", style = MaterialTheme.typography.bodyMedium)
+                        },
+                        onClick = { ListenTogether.setHostOnlyControl(!state.hostOnlyControl) },
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = "Shared autoplay",
+                        subtitle = "Keep adding matching tracks for everyone",
+                        trailing = {
                             IosSwitch(
                                 checked = state.playback.autoplayEnabled,
                                 onCheckedChange = { ListenTogether.setAutoplay(it) },
                             )
+                        },
+                        onClick = { ListenTogether.setAutoplay(!state.playback.autoplayEnabled) },
+                    )
+                } else if (state.controlsLocked) {
+                    RowDivider()
+                    StatusMessageRow("The host has locked playback controls.")
+                }
+                FullDivider()
+                DestructiveRow(
+                    label = if (busy) "Leaving…" else "Leave party",
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            ListenTogether.leaveParty()
+                            busy = false
                         }
-                    } else if (state.controlsLocked) {
-                        Text(
-                            text = "The host has locked playback controls.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    },
+                )
+            }
 
-                    HorizontalDivider()
-                    Text("Members", style = MaterialTheme.typography.labelLarge)
-                    state.members.forEach { member ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val label = member.displayName.ifBlank { "Listener" } +
-                                    (if (member.memberId == state.you?.memberId) " (you)" else "") +
-                                    (if (member.isHost) " · Host" else "")
-                                Text(label, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    if (member.connected) "Connected" else "Reconnecting…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsGroup(header = "Members (${state.members.size}/${state.maxMembers})") {
+                state.members.forEachIndexed { index, member ->
+                    if (index > 0) RowDivider()
+                    val name = member.displayName.ifBlank { "Listener" } +
+                        (if (member.memberId == state.you?.memberId) " (you)" else "")
+                    SettingsRow(
+                        icon = Icons.Rounded.Person,
+                        title = name,
+                        subtitle = if (member.connected) "Connected" else "Reconnecting…",
+                        value = if (member.isHost) "Host" else null,
+                        trailing = if (isHost && member.memberId != state.you?.memberId) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.PersonRemove,
+                                    contentDescription = "Kick member",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clickable { ListenTogether.kick(member.memberId) },
                                 )
                             }
-                            if (isHost && member.memberId != state.you?.memberId) {
-                                IconButton(onClick = { ListenTogether.kick(member.memberId) }) {
-                                    Icon(Icons.Rounded.PersonRemove, contentDescription = "Kick member")
-                                }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        } else {
+            SettingsGroup(
+                header = "Start a party",
+                footer = if (!ListenTogether.canJoin()) {
+                    "Sign in to your Google account under Account & Scrobbling to create or join a party."
+                } else {
+                    "Your personal queue is safely saved and restored when you leave."
+                },
+                topSpacing = if (activeError == null) 0.dp else 16.dp,
+            ) {
+                SettingsFieldRow(
+                    label = "Nickname",
+                    value = nickname,
+                    onValueChange = {
+                        nickname = it
+                        ListenTogether.setNickname(it)
+                    },
+                    placeholder = "Display name",
+                )
+                FullDivider()
+                AccentActionRow(
+                    label = if (busy) "Working…" else "Create party",
+                    enabled = !busy && ListenTogether.canJoin(),
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            ListenTogether.createParty(nickname = nickname.trim())
+                                .onFailure { message = it.message ?: "Couldn't create party" }
+                            busy = false
+                        }
+                    },
+                )
+            }
+
+            SettingsGroup(header = "Join with code") {
+                SettingsFieldRow(
+                    label = "6-character party code",
+                    value = joinCode,
+                    onValueChange = { joinCode = it.uppercase().take(6) },
+                    placeholder = "ABC123",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                )
+                FullDivider()
+                AccentActionRow(
+                    label = "Join party",
+                    enabled = !busy && ListenTogether.canJoin() && joinCode.length == 6,
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            ListenTogether.joinParty(joinCode.trim(), nickname = nickname.trim())
+                                .onFailure { message = it.message ?: "Couldn't join party" }
+                            busy = false
+                        }
+                    },
+                )
+            }
+        }
+
+        SettingsGroup(
+            header = "Party server",
+            footer = "Active: ${ListenTogether.effectiveIdleServerBase().ifBlank { "None" }} (${serverState.health.name})",
+        ) {
+            SettingsFieldRow(
+                label = "Custom server URL (optional)",
+                value = serverInput,
+                onValueChange = { serverInput = it },
+                placeholder = ListenTogether.defaultServer,
+            )
+            FullDivider()
+            AccentActionRow(
+                label = "Apply server",
+                enabled = !busy,
+                onClick = {
+                    val trimmed = serverInput.trim()
+                    if (trimmed.isEmpty()) {
+                        scope.launch {
+                            ListenTogether.setCustomServerUrl("")
+                            message = "Reset to default server"
+                        }
+                    } else {
+                        when (val res = ListenTogether.parseAndNormalizeServerUrl(trimmed)) {
+                            is ServerUrlValidationResult.Valid -> scope.launch {
+                                ListenTogether.setCustomServerUrl(res.normalizedUrl)
+                                serverInput = res.normalizedUrl
+                                message = "Server updated"
+                            }
+                            is ServerUrlValidationResult.Invalid -> {
+                                message = "Invalid server URL (${res.error::class.simpleName ?: "invalid"})"
                             }
                         }
                     }
-
-                    Button(
-                        onClick = {
-                            busy = true
-                            message = null
-                            scope.launch {
-                                ListenTogether.leaveParty()
-                                busy = false
-                            }
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Leave party")
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = nickname,
-                        onValueChange = {
-                            nickname = it
-                            ListenTogether.setNickname(it)
-                        },
-                        label = { Text("Nickname") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Button(
-                        onClick = {
-                            busy = true
-                            message = null
-                            scope.launch {
-                                ListenTogether.createParty(nickname = nickname.trim())
-                                    .onFailure { message = it.message ?: "Couldn't create party" }
-                                busy = false
-                            }
-                        },
-                        enabled = !busy && ListenTogether.canJoin(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (busy) "Working…" else "Create party")
-                    }
-
-                    HorizontalDivider()
-
-                    OutlinedTextField(
-                        value = joinCode,
-                        onValueChange = { joinCode = it.uppercase().take(6) },
-                        label = { Text("6-character party code") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            busy = true
-                            message = null
-                            scope.launch {
-                                ListenTogether.joinParty(joinCode.trim(), nickname = nickname.trim())
-                                    .onFailure { message = it.message ?: "Couldn't join party" }
-                                busy = false
-                            }
-                        },
-                        enabled = !busy && ListenTogether.canJoin() && joinCode.length == 6,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Join party")
-                    }
-                }
-
-                HorizontalDivider()
-                Text("Server", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    text = "Active: ${ListenTogether.effectiveIdleServerBase().ifBlank { "None" }} (${serverState.health.name})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                },
+            )
+            if (customServer.isNotBlank()) {
+                FullDivider()
+                DestructiveRow(
+                    label = "Reset to default server",
+                    enabled = !busy,
+                    onClick = {
+                        serverInput = ""
+                        scope.launch {
+                            ListenTogether.setCustomServerUrl("")
+                            message = "Reset to default server"
+                        }
+                    },
                 )
-                OutlinedTextField(
-                    value = serverInput,
-                    onValueChange = { serverInput = it },
-                    label = { Text("Custom server URL (optional)") },
-                    placeholder = { Text(ListenTogether.defaultServer) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextButton(
-                        onClick = {
-                            val trimmed = serverInput.trim()
-                            if (trimmed.isEmpty()) {
-                                scope.launch {
-                                    ListenTogether.setCustomServerUrl("")
-                                    message = "Reset to default server"
-                                }
-                            } else {
-                                when (val res = ListenTogether.parseAndNormalizeServerUrl(trimmed)) {
-                                    is ServerUrlValidationResult.Valid -> scope.launch {
-                                        ListenTogether.setCustomServerUrl(res.normalizedUrl)
-                                        serverInput = res.normalizedUrl
-                                        message = "Server updated"
-                                    }
-                                    is ServerUrlValidationResult.Invalid -> {
-                                        message = "Invalid server URL (${res.error::class.simpleName ?: "invalid"})"
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !busy,
-                    ) { Text("Apply server") }
-                    if (customServer.isNotBlank()) {
-                        TextButton(
-                            onClick = {
-                                serverInput = ""
-                                scope.launch {
-                                    ListenTogether.setCustomServerUrl("")
-                                    message = "Reset to default server"
-                                }
-                            },
-                            enabled = !busy,
-                        ) { Text("Reset") }
-                    }
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Done") }
-        },
-    )
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
 }
 
+// ---------------------------------------------------------------------------
+// LAN Connect
+// ---------------------------------------------------------------------------
+
 @Composable
-internal fun LanConnectSettingsDialog(onDismiss: () -> Unit) {
+fun LanConnectSettingsScreen(
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     val enabled by LanConnect.enabled.collectAsStateWithLifecycle()
     val currentName by LanConnect.name.collectAsStateWithLifecycle()
     val pairing by LanConnect.pairing.collectAsStateWithLifecycle()
@@ -348,95 +422,106 @@ internal fun LanConnectSettingsDialog(onDismiss: () -> Unit) {
 
     var nameInput by remember(currentName) { mutableStateOf(currentName) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("LAN Connect") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
+        SettingsPageTitle("LAN Connect")
+
+        pairing?.let { req ->
+            SettingsGroup(
+                header = "Pairing request",
+                footer = "Confirm that the verification code matches on both devices before accepting.",
+                topSpacing = 0.dp,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Enable LAN Connect", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            if (enabled) "${peers.size} online · ${paired.size} paired" else "Discoverable on local Wi-Fi when on",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IosSwitch(checked = enabled, onCheckedChange = { LanConnect.setEnabled(it) })
-                }
-
-                pairing?.let { req ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text("Pairing request: ${req.name}", fontWeight = FontWeight.SemiBold)
-                            Text("Verification code: ${req.code}", style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { LanConnect.acceptPairing() }) { Text("Accept") }
-                                OutlinedButton(onClick = { LanConnect.declinePairing() }) { Text("Decline") }
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = { Text("Device name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                SettingsRow(
+                    icon = Icons.Rounded.Devices,
+                    title = req.name,
+                    subtitle = req.platform,
+                    value = req.code,
                 )
-                TextButton(
-                    onClick = { LanConnect.rename(nameInput.trim().ifBlank { null }) },
-                ) { Text("Save name") }
+                FullDivider()
+                AccentActionRow(
+                    label = "Accept pairing",
+                    onClick = { LanConnect.acceptPairing() },
+                )
+                FullDivider()
+                DestructiveRow(
+                    label = "Decline",
+                    onClick = { LanConnect.declinePairing() },
+                )
+            }
+        }
 
-                if (paired.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text("Paired devices", style = MaterialTheme.typography.labelLarge)
-                    paired.forEach { device ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(device.name, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    device.platform,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { LanConnect.forget(device.id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Forget device")
-                            }
-                        }
-                    }
+        SettingsGroup(
+            header = "Discovery",
+            footer = "Makes this phone discoverable on your local Wi-Fi network for pairing.",
+            topSpacing = if (pairing == null) 0.dp else 16.dp,
+        ) {
+            SettingsRow(
+                icon = Icons.Rounded.Wifi,
+                title = "Enable LAN Connect",
+                subtitle = if (enabled) "${peers.size} online · ${paired.size} paired" else "Off",
+                trailing = {
+                    IosSwitch(
+                        checked = enabled,
+                        onCheckedChange = { LanConnect.setEnabled(it) },
+                    )
+                },
+                onClick = { LanConnect.setEnabled(!enabled) },
+            )
+            RowDivider()
+            SettingsFieldRow(
+                label = "Device name",
+                value = nameInput,
+                onValueChange = { nameInput = it },
+                placeholder = "Comet",
+            )
+            FullDivider()
+            AccentActionRow(
+                label = "Save device name",
+                onClick = { LanConnect.rename(nameInput.trim().ifBlank { null }) },
+            )
+        }
+
+        if (paired.isNotEmpty()) {
+            SettingsGroup(header = "Paired devices") {
+                paired.forEachIndexed { index, device ->
+                    if (index > 0) RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Devices,
+                        title = device.name,
+                        subtitle = device.platform,
+                        trailing = {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Forget device",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { LanConnect.forget(device.id) },
+                            )
+                        },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
-        },
-    )
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
 }
 
+// ---------------------------------------------------------------------------
+// Proxy
+// ---------------------------------------------------------------------------
+
 @Composable
-internal fun ProxySettingsDialog(onDismiss: () -> Unit) {
+fun ProxySettingsScreen(
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val current = remember { AppSettings.proxyConfig }
 
@@ -447,6 +532,7 @@ internal fun ProxySettingsDialog(onDismiss: () -> Unit) {
     var username by remember { mutableStateOf(current.username) }
     var password by remember { mutableStateOf(current.password) }
     var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
 
     fun draftConfig(): ProxyConfig = ProxyConfig(
@@ -465,140 +551,176 @@ internal fun ProxySettingsDialog(onDismiss: () -> Unit) {
         ProxyValidationError.PORT_INVALID -> "Port must be between 1 and 65535"
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!testing) onDismiss() },
-        title = { Text("Proxy") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Enable proxy", style = MaterialTheme.typography.bodyMedium)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
+        SettingsPageTitle("Proxy")
+
+        SettingsGroup(
+            footer = "Routes HTTP and HTTPS traffic through this proxy. Invalid enabled settings fail closed instead of bypassing the proxy.",
+            topSpacing = 0.dp,
+        ) {
+            SettingsRow(
+                icon = Icons.Rounded.Public,
+                title = "Enable proxy",
+                subtitle = if (enabled && host.isNotBlank() && portText.isNotBlank()) {
+                    "${protocol.name} ${host.trim()}:$portText"
+                } else {
+                    "Off"
+                },
+                trailing = {
                     IosSwitch(checked = enabled, onCheckedChange = { enabled = it })
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ProxyProtocol.entries.forEach { p ->
-                        FilterChip(
-                            selected = protocol == p,
-                            onClick = { protocol = p },
-                            label = { Text(p.name) },
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it },
-                    label = { Text("Host") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                },
+                onClick = { enabled = !enabled },
+            )
+            RowDivider()
+            Column(modifier = Modifier.padding(top = 10.dp, bottom = 14.dp)) {
+                Text(
+                    text = "Protocol",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = ROW_INSET, bottom = 8.dp),
                 )
-                OutlinedTextField(
-                    value = portText,
-                    onValueChange = { portText = it.filter(Char::isDigit).take(5) },
-                    label = { Text("Port") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
+                SegmentedControl(
+                    options = ProxyProtocol.entries.map { it.name },
+                    selectedIndex = ProxyProtocol.entries.indexOf(protocol),
+                    onSelect = { protocol = ProxyProtocol.entries[it] },
+                    modifier = Modifier.padding(horizontal = ROW_INSET),
                 )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("Username (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password (optional)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                status?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            val candidate = draftConfig()
-                            val validation = candidate.validationError(requireConfigured = true)
-                            if (validation != null) {
-                                status = errorMessage(validation)
-                                return@OutlinedButton
-                            }
-                            testing = true
-                            status = "Testing connection…"
-                            scope.launch {
-                                val res = ProxyTester.test(candidate.copy(enabled = true))
-                                status = res.fold(
-                                    onSuccess = { "Connection successful" },
-                                    onFailure = { "Failed: ${it.message ?: "unreachable"}" },
-                                )
-                                testing = false
-                            }
-                        },
-                        enabled = !testing,
-                    ) { Text(if (testing) "Testing…" else "Test") }
-
-                    TextButton(
-                        onClick = {
-                            AppSettings.clearProxy()
-                            enabled = false
-                            host = ""
-                            portText = ""
-                            username = ""
-                            password = ""
-                            status = "Proxy cleared"
-                        },
-                        enabled = !testing,
-                    ) { Text("Clear") }
-                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !testing) { Text("Cancel") }
-        },
-        confirmButton = {
-            TextButton(
+        }
+
+        SettingsGroup(header = "Endpoint") {
+            SettingsFieldRow(
+                label = "Host",
+                value = host,
+                onValueChange = { host = it },
+                placeholder = "127.0.0.1 or proxy.example.com",
+            )
+            RowDivider()
+            SettingsFieldRow(
+                label = "Port",
+                value = portText,
+                onValueChange = { portText = it.filter(Char::isDigit).take(5) },
+                placeholder = "8080",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+
+        SettingsGroup(
+            header = "Authentication",
+            footer = "Password is stored in encrypted device storage.",
+        ) {
+            SettingsFieldRow(
+                label = "Username (optional)",
+                value = username,
+                onValueChange = { username = it },
+                placeholder = "Optional",
+            )
+            RowDivider()
+            SettingsFieldRow(
+                label = "Password (optional)",
+                value = password,
+                onValueChange = { password = it },
+                placeholder = "Optional",
+                isPassword = true,
+            )
+        }
+
+        SettingsGroup {
+            status?.let { msg ->
+                StatusMessageRow(
+                    message = msg,
+                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FullDivider()
+            }
+            AccentActionRow(
+                label = "Save proxy",
+                enabled = !testing,
                 onClick = {
                     val candidate = draftConfig()
                     val validation = candidate.validationError()
                     if (validation != null) {
+                        statusIsError = true
                         status = errorMessage(validation)
-                        return@TextButton
+                        return@AccentActionRow
                     }
                     AppSettings.setProxyConfig(candidate)
-                    onDismiss()
+                    statusIsError = false
+                    status = "Proxy saved"
                 },
+            )
+            FullDivider()
+            AccentActionRow(
+                label = if (testing) "Testing connection…" else "Test connection",
                 enabled = !testing,
-            ) { Text("Save") }
-        },
-    )
+                onClick = {
+                    val candidate = draftConfig()
+                    val validation = candidate.validationError(requireConfigured = true)
+                    if (validation != null) {
+                        statusIsError = true
+                        status = errorMessage(validation)
+                        return@AccentActionRow
+                    }
+                    testing = true
+                    statusIsError = false
+                    status = "Testing connection…"
+                    scope.launch {
+                        val res = ProxyTester.test(candidate.copy(enabled = true))
+                        res.fold(
+                            onSuccess = {
+                                statusIsError = false
+                                status = "Connection successful"
+                            },
+                            onFailure = {
+                                statusIsError = true
+                                status = "Failed: ${it.message ?: "unreachable"}"
+                            },
+                        )
+                        testing = false
+                    }
+                },
+            )
+            FullDivider()
+            DestructiveRow(
+                label = "Clear proxy",
+                enabled = !testing,
+                onClick = {
+                    AppSettings.clearProxy()
+                    enabled = false
+                    host = ""
+                    portText = ""
+                    username = ""
+                    password = ""
+                    statusIsError = false
+                    status = "Proxy cleared"
+                },
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
 }
 
+// ---------------------------------------------------------------------------
+// Karaoke / Vocal Remover
+// ---------------------------------------------------------------------------
+
 @Composable
-internal fun KaraokeMixerDialog(onDismiss: () -> Unit) {
+fun KaraokeSettingsScreen(
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     val featureEnabled by AppSettings.karaokeFeature.collectAsStateWithLifecycle()
     val karaokeEnabled by AppSettings.karaokeEnabled.collectAsStateWithLifecycle()
     val mix by AppSettings.karaokeMix.collectAsStateWithLifecycle()
     val status by AppSettings.karaokeStatus.collectAsStateWithLifecycle()
     val unsupported by KaraokeDevice.unsupported.collectAsStateWithLifecycle()
+    val supported = KaraokeDevice.mayRun && !unsupported
 
     val statusText = when (status) {
         KaraokeStatus.Off -> "Off"
@@ -608,123 +730,120 @@ internal fun KaraokeMixerDialog(onDismiss: () -> Unit) {
         KaraokeStatus.Failed -> "Failed to run on this track or device"
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Karaoke / Vocal Remover") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Enable Karaoke feature", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            when {
-                                !KaraokeDevice.mayRun -> "Device does not meet memory/CPU requirements"
-                                unsupported -> "Device benchmark was too slow for real-time separation"
-                                else -> "Downloads the stem separation model when enabled"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+    val presetIndex = when {
+        mix.vocals <= 0.2f && mix.drums == 1f && mix.bass == 1f && mix.other == 1f -> 0
+        mix.vocals == 1f && mix.drums == 1f && mix.bass == 1f && mix.other == 1f -> 1
+        mix.vocals == 1f && mix.drums == 0f && mix.bass == 0f && mix.other == 0f -> 2
+        else -> -1
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
+        SettingsPageTitle("Karaoke")
+
+        SettingsGroup(
+            footer = when {
+                !KaraokeDevice.mayRun -> "This device does not meet the memory/CPU requirements for real-time stem separation."
+                unsupported -> "The benchmark was too slow for real-time separation on this device."
+                else -> "Downloads the on-device stem separation model when enabled."
+            },
+            topSpacing = 0.dp,
+        ) {
+            SettingsRow(
+                icon = Icons.Rounded.Mic,
+                title = "Enable Karaoke feature",
+                subtitle = if (supported) "4-stem on-device separation" else "Not supported on this device",
+                enabled = supported,
+                trailing = {
                     IosSwitch(
                         checked = featureEnabled,
                         onCheckedChange = AppSettings::setKaraokeFeature,
-                        enabled = KaraokeDevice.mayRun && !unsupported,
+                        enabled = supported,
                     )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Active for current track", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            statusText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                },
+                onClick = { if (supported) AppSettings.setKaraokeFeature(!featureEnabled) },
+            )
+            RowDivider()
+            SettingsRow(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "Active for current track",
+                subtitle = statusText,
+                enabled = featureEnabled && supported,
+                trailing = {
                     IosSwitch(
                         checked = karaokeEnabled,
                         onCheckedChange = { AppSettings.karaokeEnabled.value = it },
-                        enabled = featureEnabled && KaraokeDevice.mayRun && !unsupported,
+                        enabled = featureEnabled && supported,
                     )
-                }
-
-                HorizontalDivider()
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = mix.vocals <= 0.2f && mix.drums == 1f && mix.bass == 1f && mix.other == 1f,
-                        onClick = {
-                            AppSettings.setKaraokeLevel(KaraokeStem.Vocals, 0.1f)
-                            AppSettings.setKaraokeLevel(KaraokeStem.Drums, 1f)
-                            AppSettings.setKaraokeLevel(KaraokeStem.Bass, 1f)
-                            AppSettings.setKaraokeLevel(KaraokeStem.Other, 1f)
-                        },
-                        label = { Text("Karaoke") },
-                    )
-                    FilterChip(
-                        selected = mix.vocals == 1f && mix.drums == 1f && mix.bass == 1f && mix.other == 1f,
-                        onClick = {
-                            KaraokeStem.entries.forEach { AppSettings.setKaraokeLevel(it, 1f) }
-                        },
-                        label = { Text("Full") },
-                    )
-                    FilterChip(
-                        selected = mix.vocals == 1f && mix.drums == 0f && mix.bass == 0f && mix.other == 0f,
-                        onClick = {
-                            AppSettings.setKaraokeLevel(KaraokeStem.Vocals, 1f)
-                            AppSettings.setKaraokeLevel(KaraokeStem.Drums, 0f)
-                            AppSettings.setKaraokeLevel(KaraokeStem.Bass, 0f)
-                            AppSettings.setKaraokeLevel(KaraokeStem.Other, 0f)
-                        },
-                        label = { Text("Vocals") },
-                    )
-                }
-
-                KaraokeStem.entries.forEach { stem ->
-                    val level = mix[stem]
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stem.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "${(level * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Slider(
-                            value = level,
-                            onValueChange = { AppSettings.setKaraokeLevel(stem, it) },
-                            valueRange = 0f..1f,
-                        )
+                },
+                onClick = {
+                    if (featureEnabled && supported) {
+                        AppSettings.karaokeEnabled.value = !karaokeEnabled
                     }
-                }
+                },
+            )
+        }
+
+        SettingsGroup(header = "Preset") {
+            Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                SegmentedControl(
+                    options = listOf("Karaoke", "Full mix", "Vocals"),
+                    selectedIndex = presetIndex,
+                    onSelect = { idx ->
+                        when (idx) {
+                            0 -> {
+                                AppSettings.setKaraokeLevel(KaraokeStem.Vocals, 0.1f)
+                                AppSettings.setKaraokeLevel(KaraokeStem.Drums, 1f)
+                                AppSettings.setKaraokeLevel(KaraokeStem.Bass, 1f)
+                                AppSettings.setKaraokeLevel(KaraokeStem.Other, 1f)
+                            }
+                            1 -> KaraokeStem.entries.forEach { AppSettings.setKaraokeLevel(it, 1f) }
+                            2 -> {
+                                AppSettings.setKaraokeLevel(KaraokeStem.Vocals, 1f)
+                                AppSettings.setKaraokeLevel(KaraokeStem.Drums, 0f)
+                                AppSettings.setKaraokeLevel(KaraokeStem.Bass, 0f)
+                                AppSettings.setKaraokeLevel(KaraokeStem.Other, 0f)
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = ROW_INSET),
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
-        },
-    )
+        }
+
+        SettingsGroup(header = "Stem levels") {
+            KaraokeStem.entries.forEachIndexed { index, stem ->
+                if (index > 0) RowDivider()
+                val level = mix[stem]
+                SliderRow(
+                    icon = Icons.Rounded.Tune,
+                    title = stem.name,
+                    value = "${(level * 100f).roundToInt()}%",
+                    sliderValue = level,
+                    onSliderValue = { AppSettings.setKaraokeLevel(stem, it) },
+                    valueRange = 0f..1f,
+                    steps = 0,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
 }
 
+// ---------------------------------------------------------------------------
+// Resonance Scrobbling
+// ---------------------------------------------------------------------------
+
 @Composable
-internal fun ResonanceSettingsDialog(onDismiss: () -> Unit) {
+fun ResonanceSettingsScreen(
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val currentEnabled by AppSettings.resonanceEnabled.collectAsStateWithLifecycle()
     val currentServer by AppSettings.resonanceServer.collectAsStateWithLifecycle()
@@ -740,120 +859,91 @@ internal fun ResonanceSettingsDialog(onDismiss: () -> Unit) {
     var primaryOnly by remember { mutableStateOf(currentPrimaryOnly) }
     var threshold by remember { mutableStateOf(currentThreshold.toFloat()) }
     var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = { if (!testing) onDismiss() },
-        title = { Text("Resonance Scrobbling") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Enable Resonance", style = MaterialTheme.typography.bodyMedium)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
+        SettingsPageTitle("Resonance")
+
+        SettingsGroup(
+            footer = "Scrobble plays to a self-hosted Resonance server. Your API key is stored securely.",
+            topSpacing = 0.dp,
+        ) {
+            SettingsRow(
+                icon = Icons.Rounded.Sync,
+                title = "Enable Resonance",
+                subtitle = if (enabled && username.isNotBlank()) "Enabled ($username)" else if (enabled) "Enabled" else "Off",
+                trailing = {
                     IosSwitch(checked = enabled, onCheckedChange = { enabled = it })
-                }
-
-                OutlinedTextField(
-                    value = server,
-                    onValueChange = { server = it },
-                    label = { Text("Server URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("Username") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("API key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Primary artist only", style = MaterialTheme.typography.bodyMedium)
+                },
+                onClick = { enabled = !enabled },
+            )
+            RowDivider()
+            SettingsRow(
+                icon = Icons.Rounded.Person,
+                title = "Primary artist only",
+                subtitle = "Submit only the lead credited artist on collaborations",
+                trailing = {
                     IosSwitch(checked = primaryOnly, onCheckedChange = { primaryOnly = it })
-                }
+                },
+                onClick = { primaryOnly = !primaryOnly },
+            )
+        }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Scrobble threshold", style = MaterialTheme.typography.bodyMedium)
-                        Text("${threshold.roundToInt()}%", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Slider(
-                        value = threshold,
-                        onValueChange = { threshold = it },
-                        valueRange = AppSettings.MIN_RESONANCE_THRESHOLD_PERCENT.toFloat()..
-                            AppSettings.MAX_RESONANCE_THRESHOLD_PERCENT.toFloat(),
-                    )
-                }
+        SettingsGroup(header = "Server credentials") {
+            SettingsFieldRow(
+                label = "Server URL",
+                value = server,
+                onValueChange = { server = it },
+                placeholder = "https://resonance.example.com",
+            )
+            RowDivider()
+            SettingsFieldRow(
+                label = "Username",
+                value = username,
+                onValueChange = { username = it },
+                placeholder = "Username",
+            )
+            RowDivider()
+            SettingsFieldRow(
+                label = "API key",
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                placeholder = "API key",
+                isPassword = true,
+            )
+        }
 
-                status?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        SettingsGroup(header = "Scrobble timing") {
+            SliderRow(
+                icon = Icons.Rounded.Tune,
+                title = "Scrobble threshold",
+                subtitle = "Percent of a track played before submitting",
+                value = "${threshold.roundToInt()}%",
+                sliderValue = threshold,
+                onSliderValue = { threshold = it },
+                valueRange = AppSettings.MIN_RESONANCE_THRESHOLD_PERCENT.toFloat()..
+                    AppSettings.MAX_RESONANCE_THRESHOLD_PERCENT.toFloat(),
+                steps = 17,
+            )
+        }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            testing = true
-                            status = "Checking credentials…"
-                            scope.launch {
-                                val ok = ResonanceManager.checkCredentials(
-                                    server.trim().trimEnd('/'),
-                                    username.trim(),
-                                    apiKey.trim(),
-                                )
-                                status = if (ok) "Credentials valid" else "Check failed"
-                                testing = false
-                            }
-                        },
-                        enabled = !testing,
-                    ) { Text(if (testing) "Checking…" else "Test") }
-
-                    TextButton(
-                        onClick = {
-                            AppSettings.clearResonance()
-                            enabled = false
-                            server = ""
-                            username = ""
-                            apiKey = ""
-                            status = "Cleared"
-                        },
-                        enabled = !testing,
-                    ) { Text("Clear") }
-                }
+        SettingsGroup {
+            status?.let { msg ->
+                StatusMessageRow(
+                    message = msg,
+                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FullDivider()
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !testing) { Text("Cancel") }
-        },
-        confirmButton = {
-            TextButton(
+            AccentActionRow(
+                label = "Save settings",
+                enabled = !testing,
                 onClick = {
                     AppSettings.setResonanceServer(server)
                     AppSettings.setResonanceUsername(username)
@@ -861,10 +951,46 @@ internal fun ResonanceSettingsDialog(onDismiss: () -> Unit) {
                     AppSettings.setResonancePrimaryArtistOnly(primaryOnly)
                     AppSettings.setResonanceThresholdPercent(threshold.roundToInt())
                     AppSettings.setResonanceEnabled(enabled)
-                    onDismiss()
+                    statusIsError = false
+                    status = "Saved"
                 },
+            )
+            FullDivider()
+            AccentActionRow(
+                label = if (testing) "Checking credentials…" else "Test credentials",
                 enabled = !testing,
-            ) { Text("Save") }
-        },
-    )
+                onClick = {
+                    testing = true
+                    statusIsError = false
+                    status = "Checking credentials…"
+                    scope.launch {
+                        val ok = ResonanceManager.checkCredentials(
+                            server.trim().trimEnd('/'),
+                            username.trim(),
+                            apiKey.trim(),
+                        )
+                        statusIsError = !ok
+                        status = if (ok) "Credentials valid" else "Check failed"
+                        testing = false
+                    }
+                },
+            )
+            FullDivider()
+            DestructiveRow(
+                label = "Clear credentials",
+                enabled = !testing,
+                onClick = {
+                    AppSettings.clearResonance()
+                    enabled = false
+                    server = ""
+                    username = ""
+                    apiKey = ""
+                    statusIsError = false
+                    status = "Cleared"
+                },
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
 }
