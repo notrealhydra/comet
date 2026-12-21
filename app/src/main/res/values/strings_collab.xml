@@ -39,4 +39,10 @@
     <string name="collab_song_count">%1$d songs</string>
     <string name="collab_add_to_shared">Add to shared playlist</string>
     <string name="collab_song_added">Added to %1$s</string>
+    <string name="collab_shared_subtitle">Shared · %1$d members</string>
+    <string name="collab_playlist_count">%1$d shared</string>
+    <string name="collab_search_song_hint">Search songs to add…</string>
+    <string name="collab_search_no_results">No songs found</string>
+    <string name="collab_manage_action">Manage</string>
+    <string name="collab_error_permission_detail">Permission denied. Check active Comet access and Firestore rules (%1$s).</string>
 </resources>

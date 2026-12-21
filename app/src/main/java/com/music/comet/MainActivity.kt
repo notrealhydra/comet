@@ -165,7 +165,9 @@ import com.music.comet.data.model.EntityType
 import com.music.comet.data.model.SearchHistoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withContext
+import com.music.comet.ui.components.PAGE_GUTTER
 import com.music.comet.data.model.durationMillis
 import com.music.comet.data.scrobbling.LastFM
 import com.music.comet.data.settings.AppSettings
@@ -805,10 +807,38 @@ private fun CometApp(
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
     var showCollabPlaylists by remember { mutableStateOf(false) }
+    var collabInitialPlaylistId by remember { mutableStateOf<String?>(null) }
     var collabInitialInviteCode by remember { mutableStateOf<String?>(null) }
+    val collabRepo = remember(context) {
+        com.music.comet.collab.CollabPlaylistRepository.create(context.applicationContext)
+    }
+    var firebaseUid by remember {
+        mutableStateOf(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid.orEmpty())
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+        val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { a ->
+            firebaseUid = a.currentUser?.uid.orEmpty()
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+    var collabPlaylists by remember {
+        mutableStateOf<List<com.music.comet.collab.CollabPlaylist>>(emptyList())
+    }
+    LaunchedEffect(firebaseUid) {
+        if (firebaseUid.isBlank()) {
+            collabPlaylists = emptyList()
+            return@LaunchedEffect
+        }
+        collabRepo.observeMyPlaylists(firebaseUid)
+            .catch { collabPlaylists = emptyList() }
+            .collect { collabPlaylists = it }
+    }
     val pendingCollabCode by com.music.comet.collab.CollabInviteLink.pendingCode.collectAsStateWithLifecycle()
     LaunchedEffect(pendingCollabCode) {
         val code = pendingCollabCode ?: return@LaunchedEffect
+        collabInitialPlaylistId = null
         collabInitialInviteCode = code
         showCollabPlaylists = true
         com.music.comet.collab.CollabInviteLink.handled()
@@ -3739,11 +3769,6 @@ private fun CometApp(
                                         },
                                     ),
                                     LibraryQuickAction(
-                                        label = stringResource(R.string.collab_playlists_title),
-                                        icon = Icons.Rounded.Groups,
-                                        onClick = { showCollabPlaylists = true },
-                                    ),
-                                    LibraryQuickAction(
                                         label = stringResource(R.string.history),
                                         icon = Icons.Rounded.History,
                                         onClick = {
@@ -3798,6 +3823,90 @@ private fun CometApp(
                                 },
                                 onOpenSpotifyLogin = { showSpotifyLogin = true },
                                 onOpenSpotifyTokenSetup = { showSpotifyCanvasAuth = true },
+                                playlistsSectionContent = {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = PAGE_GUTTER)
+                                            .padding(bottom = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                                .clickable {
+                                                    collabInitialPlaylistId = null
+                                                    collabInitialInviteCode = null
+                                                    showCollabPlaylists = true
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Groups,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(R.string.collab_playlists_title),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                if (collabPlaylists.isNotEmpty()) {
+                                                    Text(
+                                                        text = stringResource(R.string.collab_playlist_count, collabPlaylists.size),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = stringResource(R.string.collab_manage_action),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        collabPlaylists.forEach { cp ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        collabInitialPlaylistId = cp.id
+                                                        collabInitialInviteCode = null
+                                                        showCollabPlaylists = true
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Groups,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = cp.title,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.collab_shared_subtitle, cp.memberIds.size),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -4993,19 +5102,32 @@ private fun CometApp(
                 )
             }
         }
-        val combinedPickerPlaylists = remember(localPickerChoices, playlists, signedIn) {
-            if (signedIn) localPickerChoices + playlists else localPickerChoices
+        val collabPickerChoices = remember(collabPlaylists, context) {
+            collabPlaylists.map { cp ->
+                UserPlaylist(
+                    playlistId = "collab:playlist:${cp.id}",
+                    title = cp.title,
+                    subtitle = context.getString(R.string.collab_shared_subtitle, cp.memberIds.size),
+                    thumbnailUrl = null,
+                )
+            }
+        }
+        val combinedPickerPlaylists = remember(collabPickerChoices, localPickerChoices, playlists, signedIn) {
+            if (signedIn) collabPickerChoices + localPickerChoices + playlists
+            else collabPickerChoices + localPickerChoices
         }
         if (showCollabPlaylists) {
             com.music.comet.collab.CollabPlaylistsSheet(
                 onDismiss = {
                     showCollabPlaylists = false
+                    collabInitialPlaylistId = null
                     collabInitialInviteCode = null
                 },
                 onPlaySongs = { songs, index, title ->
                     playFrom(songs, index, QueueSource(title, PlaybackSourceType.BROWSE))
                 },
                 currentSong = player.song,
+                initialPlaylistId = collabInitialPlaylistId,
                 initialInviteCode = collabInitialInviteCode,
             )
         }
@@ -5025,7 +5147,10 @@ private fun CometApp(
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
-                        val (localPicked, remotePicked) = picked.partition {
+                        val (collabPicked, nonCollabPicked) = picked.partition {
+                            it.playlistId.startsWith("collab:playlist:")
+                        }
+                        val (localPicked, remotePicked) = nonCollabPicked.partition {
                             it.playlistId.startsWith("local:playlist:")
                         }
                         var localAdded = 0
@@ -5036,33 +5161,53 @@ private fun CometApp(
                             localAlready += d
                             if (a > 0) viewModel.reloadLocalDetail(lp.playlistId)
                         }
-                        if (remotePicked.isNotEmpty()) {
-                            viewModel.addToPlaylists(remotePicked, song) { added, alreadyThere, failed ->
-                                val totalAdded = localAdded + added
-                                val totalAlready = localAlready + alreadyThere
+                        val finishWithCollab: (Int, Int, Int) -> Unit = { baseAdded, baseAlready, baseFailed ->
+                            if (collabPicked.isEmpty()) {
                                 showQueueNotice(
                                     when {
-                                        totalAdded > 1 -> context.resources.getQuantityString(
-                                            R.plurals.added_to_playlists_notice, totalAdded, totalAdded,
+                                        baseAdded > 1 -> context.resources.getQuantityString(
+                                            R.plurals.added_to_playlists_notice, baseAdded, baseAdded,
                                         )
-                                        totalAdded == 1 -> context.getString(R.string.song_added_to_playlist)
-                                        totalAlready > 0 && failed == 0 ->
+                                        baseAdded == 1 -> context.getString(R.string.song_added_to_playlist)
+                                        baseAlready > 0 && baseFailed == 0 ->
                                             context.getString(R.string.song_already_in_playlist)
                                         else -> context.getString(R.string.failed)
                                     },
                                 )
+                            } else {
+                                scope.launch {
+                                    var cAdded = 0
+                                    var cAlready = 0
+                                    var cFailed = 0
+                                    collabPicked.forEach { cp ->
+                                        val id = cp.playlistId.removePrefix("collab:playlist:")
+                                        collabRepo.addSongs(id, listOf(song))
+                                            .onSuccess { (a, d) -> cAdded += a; cAlready += d }
+                                            .onFailure { cFailed++ }
+                                    }
+                                    val totalAdded = baseAdded + cAdded
+                                    val totalAlready = baseAlready + cAlready
+                                    val totalFailed = baseFailed + cFailed
+                                    showQueueNotice(
+                                        when {
+                                            totalAdded > 1 -> context.resources.getQuantityString(
+                                                R.plurals.added_to_playlists_notice, totalAdded, totalAdded,
+                                            )
+                                            totalAdded == 1 -> context.getString(R.string.song_added_to_playlist)
+                                            totalAlready > 0 && totalFailed == 0 ->
+                                                context.getString(R.string.song_already_in_playlist)
+                                            else -> context.getString(R.string.failed)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        if (remotePicked.isNotEmpty()) {
+                            viewModel.addToPlaylists(remotePicked, song) { added, alreadyThere, failed ->
+                                finishWithCollab(localAdded + added, localAlready + alreadyThere, failed)
                             }
                         } else {
-                            showQueueNotice(
-                                when {
-                                    localAdded > 1 -> context.resources.getQuantityString(
-                                        R.plurals.added_to_playlists_notice, localAdded, localAdded,
-                                    )
-                                    localAdded == 1 -> context.getString(R.string.song_added_to_playlist)
-                                    localAlready > 0 -> context.getString(R.string.song_already_in_playlist)
-                                    else -> context.getString(R.string.failed)
-                                },
-                            )
+                            finishWithCollab(localAdded, localAlready, 0)
                         }
                     }
                 },
@@ -5089,7 +5234,10 @@ private fun CometApp(
                 offline = !signedIn,
                 onDismiss = { albumPlaylistTarget = null },
                 onAdd = { picked ->
-                    val (localPicked, remotePicked) = picked.partition {
+                    val (collabPicked, nonCollabPicked) = picked.partition {
+                        it.playlistId.startsWith("collab:playlist:")
+                    }
+                    val (localPicked, remotePicked) = nonCollabPicked.partition {
                         it.playlistId.startsWith("local:playlist:")
                     }
                     var localAdded = 0
@@ -5100,26 +5248,45 @@ private fun CometApp(
                         localAlready += d
                         if (a > 0) viewModel.reloadLocalDetail(lp.playlistId)
                     }
-                    if (remotePicked.isNotEmpty()) {
-                        viewModel.addSongsToPlaylists(remotePicked, target.songs) { added, alreadyThere, failed ->
-                            val totalAdded = localAdded + added
-                            val totalAlready = localAlready + alreadyThere
+                    val finishWithCollab: (Int, Int, Int) -> Unit = { baseAdded, baseAlready, baseFailed ->
+                        if (collabPicked.isEmpty()) {
                             showQueueNotice(
                                 when {
-                                    totalAdded > 0 -> context.getString(R.string.song_added_to_playlist)
-                                    totalAlready > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                    baseAdded > 0 -> context.getString(R.string.song_added_to_playlist)
+                                    baseAlready > 0 && baseFailed == 0 -> context.getString(R.string.song_already_in_playlist)
                                     else -> context.getString(R.string.failed)
                                 },
                             )
+                        } else {
+                            scope.launch {
+                                var cAdded = 0
+                                var cAlready = 0
+                                var cFailed = 0
+                                collabPicked.forEach { cp ->
+                                    val id = cp.playlistId.removePrefix("collab:playlist:")
+                                    collabRepo.addSongs(id, target.songs)
+                                        .onSuccess { (a, d) -> cAdded += a; cAlready += d }
+                                        .onFailure { cFailed++ }
+                                }
+                                val totalAdded = baseAdded + cAdded
+                                val totalAlready = baseAlready + cAlready
+                                val totalFailed = baseFailed + cFailed
+                                showQueueNotice(
+                                    when {
+                                        totalAdded > 0 -> context.getString(R.string.song_added_to_playlist)
+                                        totalAlready > 0 && totalFailed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                        else -> context.getString(R.string.failed)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (remotePicked.isNotEmpty()) {
+                        viewModel.addSongsToPlaylists(remotePicked, target.songs) { added, alreadyThere, failed ->
+                            finishWithCollab(localAdded + added, localAlready + alreadyThere, failed)
                         }
                     } else {
-                        showQueueNotice(
-                            when {
-                                localAdded > 0 -> context.getString(R.string.song_added_to_playlist)
-                                localAlready > 0 -> context.getString(R.string.song_already_in_playlist)
-                                else -> context.getString(R.string.failed)
-                            },
-                        )
+                        finishWithCollab(localAdded, localAlready, 0)
                     }
                 },
                 onCreate = { title, privacy ->

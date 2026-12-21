@@ -13,15 +13,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
@@ -37,9 +36,11 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,6 +74,9 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.music.comet.R
+import com.music.comet.data.YtMusicRepository
+import com.music.comet.data.model.SearchFilter
+import com.music.comet.data.model.SearchResult
 import com.music.comet.data.model.Song
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -84,6 +88,7 @@ fun CollabPlaylistsSheet(
     onPlaySongs: (List<Song>, Int, String) -> Unit,
     currentSong: Song? = null,
     songToAdd: Song? = null,
+    initialPlaylistId: String? = null,
     initialInviteCode: String? = null,
 ) {
     val context = LocalContext.current
@@ -92,8 +97,11 @@ fun CollabPlaylistsSheet(
     val uid = Firebase.auth.currentUser?.uid.orEmpty()
 
     var playlists by remember { mutableStateOf<List<CollabPlaylist>>(emptyList()) }
-    var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
+    var selectedPlaylistId by remember(initialPlaylistId) { mutableStateOf(initialPlaylistId) }
+    // Keeps a newly created playlist open immediately before the first Firestore snapshot lands.
+    var fallbackPlaylist by remember { mutableStateOf<CollabPlaylist?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(!initialInviteCode.isNullOrBlank()) }
     var joinInput by remember { mutableStateOf(initialInviteCode.orEmpty()) }
@@ -101,6 +109,7 @@ fun CollabPlaylistsSheet(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val selectedPlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
+        ?: fallbackPlaylist?.takeIf { it.id == selectedPlaylistId }
 
     LaunchedEffect(uid) {
         if (uid.isBlank()) {
@@ -113,7 +122,13 @@ fun CollabPlaylistsSheet(
             }
             .collect { list ->
                 playlists = list
-                if (selectedPlaylistId != null && list.none { it.id == selectedPlaylistId }) {
+                if (fallbackPlaylist != null && list.any { it.id == fallbackPlaylist?.id }) {
+                    fallbackPlaylist = null
+                }
+                if (selectedPlaylistId != null &&
+                    fallbackPlaylist?.id != selectedPlaylistId &&
+                    list.none { it.id == selectedPlaylistId }
+                ) {
                     selectedPlaylistId = null
                 }
             }
@@ -128,16 +143,21 @@ fun CollabPlaylistsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (selectedPlaylist != null) {
-                    IconButton(onClick = { selectedPlaylistId = null }) {
+                    IconButton(onClick = {
+                        selectedPlaylistId = null
+                        fallbackPlaylist = null
+                        errorMessage = null
+                    }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 }
@@ -149,6 +169,13 @@ fun CollabPlaylistsSheet(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close))
                 }
@@ -162,53 +189,64 @@ fun CollabPlaylistsSheet(
                 )
             }
 
-            if (selectedPlaylist == null) {
-                Text(
-                    text = stringResource(R.string.collab_playlists_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.collab_offline_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { showCreateDialog = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.collab_create_button))
-                    }
-                    OutlinedButton(
-                        onClick = { showJoinDialog = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text(stringResource(R.string.collab_join_button))
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-                if (playlists.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (selectedPlaylist == null) {
                     Text(
-                        text = stringResource(R.string.collab_empty_playlists),
+                        text = stringResource(R.string.collab_playlists_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp),
                     )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(playlists, key = { it.id }) { pl ->
+                    Text(
+                        text = stringResource(R.string.collab_offline_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { showCreateDialog = true },
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.collab_create_action),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showJoinDialog = true },
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.collab_join_action),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    if (playlists.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.collab_empty_playlists),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    } else {
+                        playlists.forEach { pl ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -216,19 +254,27 @@ fun CollabPlaylistsSheet(
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                     .clickable {
                                         if (songToAdd != null) {
+                                            isBusy = true
                                             scope.launch {
-                                                repo.addSong(pl.id, songToAdd, lastSortKey = null)
-                                                    .onSuccess {
+                                                repo.addSongs(pl.id, listOf(songToAdd))
+                                                    .onSuccess { (added, _) ->
+                                                        errorMessage = null
                                                         Toast.makeText(
                                                             context,
-                                                            context.getString(R.string.collab_song_added, pl.title),
+                                                            if (added > 0) {
+                                                                context.getString(R.string.collab_song_added, pl.title)
+                                                            } else {
+                                                                context.getString(R.string.song_already_in_playlist)
+                                                            },
                                                             Toast.LENGTH_SHORT,
                                                         ).show()
                                                         selectedPlaylistId = pl.id
                                                     }
                                                     .onFailure { errorMessage = friendlyCollabError(context, it) }
+                                                isBusy = false
                                             }
                                         } else {
+                                            errorMessage = null
                                             selectedPlaylistId = pl.id
                                         }
                                     }
@@ -265,21 +311,25 @@ fun CollabPlaylistsSheet(
                             }
                         }
                     }
+                } else {
+                    CollabPlaylistDetailSection(
+                        playlist = selectedPlaylist,
+                        currentUid = uid,
+                        repo = repo,
+                        currentSong = currentSong,
+                        onPlaySongs = { songs, idx ->
+                            onPlaySongs(songs, idx, selectedPlaylist.title)
+                            onDismiss()
+                        },
+                        onError = { errorMessage = friendlyCollabError(context, it) },
+                        onClearError = { errorMessage = null },
+                        onRequestDelete = { confirmDelete = true },
+                        onLeft = {
+                            selectedPlaylistId = null
+                            fallbackPlaylist = null
+                        },
+                    )
                 }
-            } else {
-                CollabPlaylistDetailSection(
-                    playlist = selectedPlaylist,
-                    currentUid = uid,
-                    repo = repo,
-                    currentSong = currentSong,
-                    onPlaySongs = { songs, idx ->
-                        onPlaySongs(songs, idx, selectedPlaylist.title)
-                        onDismiss()
-                    },
-                    onError = { errorMessage = friendlyCollabError(context, it) },
-                    onRequestDelete = { confirmDelete = true },
-                    onLeft = { selectedPlaylistId = null },
-                )
             }
         }
     }
@@ -304,13 +354,16 @@ fun CollabPlaylistsSheet(
                         if (title.isNotEmpty()) {
                             showCreateDialog = false
                             newTitle = ""
+                            isBusy = true
                             scope.launch {
                                 repo.createPlaylist(title)
                                     .onSuccess { created ->
                                         errorMessage = null
+                                        fallbackPlaylist = created
                                         selectedPlaylistId = created.id
                                     }
                                     .onFailure { errorMessage = friendlyCollabError(context, it) }
+                                isBusy = false
                             }
                         }
                     },
@@ -343,6 +396,7 @@ fun CollabPlaylistsSheet(
                     onClick = {
                         val input = joinInput.trim()
                         showJoinDialog = false
+                        isBusy = true
                         scope.launch {
                             repo.joinByInviteCode(input)
                                 .onSuccess { joinedId ->
@@ -351,6 +405,7 @@ fun CollabPlaylistsSheet(
                                     selectedPlaylistId = joinedId
                                 }
                                 .onFailure { errorMessage = friendlyCollabError(context, it) }
+                            isBusy = false
                         }
                     },
                 ) { Text(stringResource(R.string.collab_join_action)) }
@@ -373,10 +428,16 @@ fun CollabPlaylistsSheet(
                     onClick = {
                         val target = selectedPlaylist
                         confirmDelete = false
+                        isBusy = true
                         scope.launch {
                             repo.deletePlaylist(target)
-                                .onSuccess { selectedPlaylistId = null }
+                                .onSuccess {
+                                    errorMessage = null
+                                    selectedPlaylistId = null
+                                    fallbackPlaylist = null
+                                }
                                 .onFailure { errorMessage = friendlyCollabError(context, it) }
+                            isBusy = false
                         }
                     },
                 ) { Text(stringResource(R.string.delete)) }
@@ -398,6 +459,7 @@ private fun CollabPlaylistDetailSection(
     currentSong: Song?,
     onPlaySongs: (List<Song>, Int) -> Unit,
     onError: (Throwable) -> Unit,
+    onClearError: () -> Unit,
     onRequestDelete: () -> Unit,
     onLeft: () -> Unit,
 ) {
@@ -409,6 +471,11 @@ private fun CollabPlaylistDetailSection(
             .catch { onError(it) }
     }
     val items by itemsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    var searchQuery by remember(playlist.id) { mutableStateOf("") }
+    var searching by remember(playlist.id) { mutableStateOf(false) }
+    var searchResults by remember(playlist.id) { mutableStateOf<List<Song>>(emptyList()) }
+    var searchRan by remember(playlist.id) { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Invite controls
@@ -462,7 +529,9 @@ private fun CollabPlaylistDetailSection(
             if (isOwner) {
                 IconButton(onClick = {
                     scope.launch {
-                        repo.regenerateInvite(playlist).onFailure(onError)
+                        repo.regenerateInvite(playlist)
+                            .onSuccess { onClearError() }
+                            .onFailure(onError)
                     }
                 }) {
                     Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.collab_invite_new))
@@ -470,7 +539,9 @@ private fun CollabPlaylistDetailSection(
                 if (playlist.inviteEnabled) {
                     IconButton(onClick = {
                         scope.launch {
-                            repo.revokeInvite(playlist).onFailure(onError)
+                            repo.revokeInvite(playlist)
+                                .onSuccess { onClearError() }
+                                .onFailure(onError)
                         }
                     }) {
                         Icon(Icons.Rounded.LinkOff, contentDescription = stringResource(R.string.collab_invite_revoke))
@@ -488,7 +559,7 @@ private fun CollabPlaylistDetailSection(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.collab_play_all))
+                    Text(stringResource(R.string.collab_play_all), maxLines = 1)
                 }
             }
             if (currentSong != null) {
@@ -496,6 +567,14 @@ private fun CollabPlaylistDetailSection(
                     onClick = {
                         scope.launch {
                             repo.addSong(playlist.id, currentSong, items.lastOrNull()?.sortKey)
+                                .onSuccess {
+                                    onClearError()
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.collab_song_added, playlist.title),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
                                 .onFailure(onError)
                         }
                     },
@@ -503,7 +582,117 @@ private fun CollabPlaylistDetailSection(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.collab_add_current_song))
+                    Text(
+                        text = stringResource(R.string.collab_add_current_song),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // In-sheet search to add any song directly
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(stringResource(R.string.collab_search_song_hint)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = {
+                    val q = searchQuery.trim()
+                    if (q.isEmpty()) return@IconButton
+                    searching = true
+                    searchRan = true
+                    scope.launch {
+                        val rows = YtMusicRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
+                        searchResults = rows.mapNotNull { row ->
+                            when (row) {
+                                is SearchResult.TopTrack -> row.song
+                                is SearchResult.Track -> row.song
+                                is SearchResult.Browse -> null
+                            }
+                        }.take(5)
+                        searching = false
+                    }
+                },
+                enabled = !searching,
+            ) {
+                if (searching) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search))
+                }
+            }
+        }
+        if (searchRan && !searching && searchResults.isEmpty()) {
+            Text(
+                text = stringResource(R.string.collab_search_no_results),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (searchResults.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                searchResults.forEach { song ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = song.artist,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    repo.addSong(playlist.id, song, items.lastOrNull()?.sortKey)
+                                        .onSuccess {
+                                            onClearError()
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.collab_song_added, playlist.title),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                            searchResults = emptyList()
+                                            searchQuery = ""
+                                            searchRan = false
+                                        }
+                                        .onFailure(onError)
+                                }
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.collab_add_song_button))
+                        }
+                    }
                 }
             }
         }
@@ -514,39 +703,36 @@ private fun CollabPlaylistDetailSection(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                playlist.memberIds.forEach { memberUid ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = playlist.memberDisplayName(memberUid) +
-                                if (memberUid == playlist.ownerId) " · ${stringResource(R.string.collab_owner_badge)}" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (isOwner && memberUid != playlist.ownerId) {
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        repo.removeMember(playlist, memberUid).onFailure(onError)
-                                    }
-                                },
-                                modifier = Modifier.size(28.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.PersonRemove,
-                                    contentDescription = stringResource(R.string.collab_remove_member),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            playlist.memberIds.forEach { memberUid ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = playlist.memberDisplayName(memberUid) +
+                            if (memberUid == playlist.ownerId) " · ${stringResource(R.string.collab_owner_badge)}" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isOwner && memberUid != playlist.ownerId) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    repo.removeMember(playlist, memberUid)
+                                        .onSuccess { onClearError() }
+                                        .onFailure(onError)
+                                }
+                            },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.PersonRemove,
+                                contentDescription = stringResource(R.string.collab_remove_member),
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }
@@ -556,6 +742,11 @@ private fun CollabPlaylistDetailSection(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
         // Songs list with who added each song + reorder + remove
+        Text(
+            text = stringResource(R.string.collab_song_count, items.size),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
         if (items.isEmpty()) {
             Text(
                 text = stringResource(R.string.collab_empty_songs),
@@ -563,13 +754,8 @@ private fun CollabPlaylistDetailSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                itemsIndexed(items, key = { _, it -> it.itemId }) { index, entry ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items.forEachIndexed { index, entry ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -624,6 +810,7 @@ private fun CollabPlaylistDetailSection(
                             onClick = {
                                 scope.launch {
                                     repo.reorderSong(playlist.id, items, index, index - 1)
+                                        .onSuccess { onClearError() }
                                         .onFailure(onError)
                                 }
                             },
@@ -640,6 +827,7 @@ private fun CollabPlaylistDetailSection(
                             onClick = {
                                 scope.launch {
                                     repo.reorderSong(playlist.id, items, index, index + 1)
+                                        .onSuccess { onClearError() }
                                         .onFailure(onError)
                                 }
                             },
@@ -655,7 +843,9 @@ private fun CollabPlaylistDetailSection(
                         IconButton(
                             onClick = {
                                 scope.launch {
-                                    repo.removeSong(playlist.id, entry.itemId).onFailure(onError)
+                                    repo.removeSong(playlist.id, entry.itemId)
+                                        .onSuccess { onClearError() }
+                                        .onFailure(onError)
                                 }
                             },
                             modifier = Modifier.size(30.dp),
@@ -704,7 +894,12 @@ private fun friendlyCollabError(context: Context, error: Throwable): String {
             context.getString(R.string.collab_error_invite_unavailable)
         error is FirebaseFirestoreException &&
             error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-            context.getString(R.string.collab_error_access_required)
-        else -> context.getString(R.string.collab_error_generic)
+            context.getString(
+                R.string.collab_error_permission_detail,
+                error.message?.take(80).orEmpty().ifBlank { "PERMISSION_DENIED" },
+            )
+        error is FirebaseFirestoreException ->
+            error.message?.take(120) ?: context.getString(R.string.collab_error_generic)
+        else -> error.message?.take(120) ?: context.getString(R.string.collab_error_generic)
     }
 }

@@ -167,6 +167,13 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
     suspend fun revokeInvite(playlist: CollabPlaylist): Result<Unit> = guard {
         val user = currentUser()
         require(playlist.isOwner(user.uid)) { "Only the owner can revoke invites" }
+        val cleanCode = playlist.inviteCode?.takeIf { it.isNotBlank() }
+        val oldInviteExists = if (cleanCode != null) {
+            runCatching { db.collection(COL_INVITES).document(cleanCode).get().await().exists() }
+                .getOrDefault(false)
+        } else {
+            false
+        }
         val batch = db.batch()
         batch.update(
             db.collection(COL_PLAYLISTS).document(playlist.id),
@@ -175,9 +182,9 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         )
-        if (!playlist.inviteCode.isNullOrBlank()) {
+        if (cleanCode != null && oldInviteExists) {
             batch.update(
-                db.collection(COL_INVITES).document(playlist.inviteCode),
+                db.collection(COL_INVITES).document(cleanCode),
                 mapOf(
                     "active" to false,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -191,10 +198,17 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
         val user = currentUser()
         require(playlist.isOwner(user.uid)) { "Only the owner can manage invites" }
         val newCode = CollabInviteCodes.generate()
+        val oldCode = playlist.inviteCode?.takeIf { it.isNotBlank() }
+        val oldInviteExists = if (oldCode != null) {
+            runCatching { db.collection(COL_INVITES).document(oldCode).get().await().exists() }
+                .getOrDefault(false)
+        } else {
+            false
+        }
         val batch = db.batch()
-        if (!playlist.inviteCode.isNullOrBlank()) {
+        if (oldCode != null && oldInviteExists) {
             batch.update(
-                db.collection(COL_INVITES).document(playlist.inviteCode),
+                db.collection(COL_INVITES).document(oldCode),
                 mapOf(
                     "active" to false,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -266,9 +280,16 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
             chunk.forEach { batch.delete(it.reference) }
             batch.commit().await()
         }
+        val inviteCode = playlist.inviteCode?.takeIf { it.isNotBlank() }
+        val inviteExists = if (inviteCode != null) {
+            runCatching { db.collection(COL_INVITES).document(inviteCode).get().await().exists() }
+                .getOrDefault(false)
+        } else {
+            false
+        }
         val finalBatch = db.batch()
-        if (!playlist.inviteCode.isNullOrBlank()) {
-            finalBatch.delete(db.collection(COL_INVITES).document(playlist.inviteCode))
+        if (inviteCode != null && inviteExists) {
+            finalBatch.delete(db.collection(COL_INVITES).document(inviteCode))
         }
         finalBatch.delete(playlistRef)
         finalBatch.commit().await()
@@ -284,19 +305,20 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
         val name = displayNameOf(user)
         val itemId = "it_" + UUID.randomUUID().toString().replace("-", "").take(20)
         val sortKey = CollabOrder.keyAfter(lastSortKey)
-        val payload = buildMap<String, Any> {
-            put("videoId", song.videoId.take(128))
-            put("title", song.title.take(200))
-            put("artist", song.artist.take(200))
-            song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { put("thumbnailUrl", it.take(500)) }
-            song.durationText?.takeIf { it.isNotBlank() }?.let { put("durationText", it.take(30)) }
-            put("isVideo", song.isVideo)
-            put("addedByUid", uid)
-            put("addedByName", name)
-            put("sortKey", sortKey)
-            put("addedAt", FieldValue.serverTimestamp())
-            put("updatedAt", FieldValue.serverTimestamp())
-        }
+        val safeTitle = song.title.trim().ifEmpty { "Unknown track" }.take(200)
+        val safeArtist = song.artist.trim().take(200)
+        val safeVideoId = song.videoId.trim().ifEmpty { itemId }.take(128)
+        val payload = buildItemPayload(
+            videoId = safeVideoId,
+            title = safeTitle,
+            artist = safeArtist,
+            thumbnailUrl = song.thumbnailUrl,
+            durationText = song.durationText,
+            isVideo = song.isVideo,
+            addedByUid = uid,
+            addedByName = name,
+            sortKey = sortKey,
+        )
         // Individual document write so concurrent or offline additions never clobber one another.
         db.collection(COL_PLAYLISTS)
             .document(playlistId)
@@ -308,11 +330,11 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
         val now = System.currentTimeMillis()
         CollabPlaylistItem(
             itemId = itemId,
-            videoId = song.videoId,
-            title = song.title,
-            artist = song.artist,
-            thumbnailUrl = song.thumbnailUrl,
-            durationText = song.durationText,
+            videoId = safeVideoId,
+            title = safeTitle,
+            artist = safeArtist,
+            thumbnailUrl = sanitizeHttpUrl(song.thumbnailUrl),
+            durationText = song.durationText?.take(30),
             isVideo = song.isVideo,
             addedByUid = uid,
             addedByName = name,
@@ -320,6 +342,89 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
             addedAtMs = now,
             updatedAtMs = now,
         )
+    }
+
+    /**
+     * Appends [songs] to a collaborative playlist (skipping videoIds already present).
+     * Returns `(addedCount, alreadyThereCount)` to match `LocalPlaylistStore.addSongs`.
+     */
+    suspend fun addSongs(
+        playlistId: String,
+        songs: List<Song>,
+    ): Result<Pair<Int, Int>> = guard {
+        if (songs.isEmpty()) return@guard 0 to 0
+        val user = currentUser()
+        val uid = user.uid
+        val name = displayNameOf(user)
+        val itemsRef = db.collection(COL_PLAYLISTS).document(playlistId).collection(COL_ITEMS)
+        val existingSnap = runCatching { itemsRef.get().await().documents }.getOrDefault(emptyList())
+        val existingItems = CollabOrder.sortItems(existingSnap.mapNotNull { it.toCollabItemOrNull() })
+        val existingVideoIds = existingItems.mapTo(HashSet()) { it.videoId }
+        var lastSortKey = existingItems.lastOrNull()?.sortKey
+
+        var added = 0
+        var alreadyThere = 0
+        val toWrite = mutableListOf<Pair<String, Map<String, Any>>>()
+        songs.distinctBy { it.videoId }.forEach { song ->
+            val safeVideoId = song.videoId.trim().take(128)
+            if (safeVideoId.isEmpty()) return@forEach
+            if (safeVideoId in existingVideoIds) {
+                alreadyThere++
+            } else {
+                existingVideoIds.add(safeVideoId)
+                val itemId = "it_" + UUID.randomUUID().toString().replace("-", "").take(20)
+                val sortKey = CollabOrder.keyAfter(lastSortKey)
+                lastSortKey = sortKey
+                toWrite += itemId to buildItemPayload(
+                    videoId = safeVideoId,
+                    title = song.title.trim().ifEmpty { "Unknown track" }.take(200),
+                    artist = song.artist.trim().take(200),
+                    thumbnailUrl = song.thumbnailUrl,
+                    durationText = song.durationText,
+                    isVideo = song.isVideo,
+                    addedByUid = uid,
+                    addedByName = name,
+                    sortKey = sortKey,
+                )
+                added++
+            }
+        }
+        toWrite.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { (itemId, payload) ->
+                batch.set(itemsRef.document(itemId), payload, SetOptions.merge())
+            }
+            batch.commit().await()
+        }
+        added to alreadyThere
+    }
+
+    private fun sanitizeHttpUrl(raw: String?): String? =
+        raw?.trim()
+            ?.takeIf { (it.startsWith("http://") || it.startsWith("https://")) && it.length <= 500 }
+
+    private fun buildItemPayload(
+        videoId: String,
+        title: String,
+        artist: String,
+        thumbnailUrl: String?,
+        durationText: String?,
+        isVideo: Boolean,
+        addedByUid: String,
+        addedByName: String,
+        sortKey: String,
+    ): Map<String, Any> = buildMap {
+        put("videoId", videoId)
+        put("title", title)
+        put("artist", artist)
+        sanitizeHttpUrl(thumbnailUrl)?.let { put("thumbnailUrl", it) }
+        durationText?.trim()?.takeIf { it.isNotEmpty() }?.let { put("durationText", it.take(30)) }
+        put("isVideo", isVideo)
+        put("addedByUid", addedByUid.take(128))
+        put("addedByName", addedByName.trim().ifEmpty { "Listener" }.take(80))
+        put("sortKey", sortKey.take(CollabOrder.MAX_KEY_LENGTH))
+        put("addedAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
     }
 
     suspend fun removeSong(playlistId: String, itemId: String): Result<Unit> = guard {

@@ -180,6 +180,8 @@ fun LibraryScreen(
     onOpenSpotifyPlaylist: ((SpotifyPlaylist) -> Unit)? = null,
     onOpenSpotifyLogin: (() -> Unit)? = null,
     onOpenSpotifyTokenSetup: (() -> Unit)? = null,
+    /** Shown exclusively under the Playlists filter tab (e.g. Collaborative playlists). */
+    playlistsSectionContent: (@Composable () -> Unit)? = null,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
@@ -503,6 +505,12 @@ fun LibraryScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (selectedFilter == LibraryFilterTab.PLAYLISTS && playlistsSectionContent != null) {
+                        item(key = "collab-playlists-section") {
+                            playlistsSectionContent()
                         }
                     }
 
