@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="expiry_notif_channel_name">Access expiry reminders</string>
+    <string name="expiry_notif_channel_desc">Reminders 7, 3, and 1 day before your Comet access expires.</string>
+    <string name="expiry_notif_title">Comet access expires in %1$s</string>
+    <string name="expiry_notif_body">Renew soon to keep uninterrupted listening. Tap Request renewal inside Comet.</string>
+    <string name="expiry_banner_title_days">Your access expires in %1$d days</string>
+    <string name="expiry_banner_title_one_day">Your access expires in 1 day</string>
+    <string name="expiry_banner_title_hours">Your access expires soon (%1$s)</string>
+    <string name="expiry_banner_subtitle">Expires %1$s</string>
+    <string name="expiry_banner_request_renewal">Request renewal</string>
+    <string name="expiry_banner_renewal_requested">Renewal requested</string>
+    <string name="expiry_banner_dismiss">Dismiss</string>
+    <string name="expiry_renewal_note_default">Renewal requested before expiry.</string>
+</resources>

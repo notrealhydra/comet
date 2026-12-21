@@ -119,13 +119,13 @@ fun CometAccessGate(
             }
         }
 
-        val durationSummary = remember(uiState.userAccess, uiState.nowMs) {
+        val durationSummary = remember(uiState.userAccess, uiState.effectiveNowMs) {
             val access = uiState.userAccess
             when {
                 uiState.isDeveloperAdmin -> "Developer"
                 access == null -> null
                 access.accessExpiresAt == null -> context.getString(R.string.access_menu_lifetime)
-                else -> formatRemainingDuration(access.accessExpiresAt, uiState.nowMs)?.let {
+                else -> formatRemainingDuration(access.accessExpiresAt, uiState.effectiveNowMs)?.let {
                     context.getString(R.string.access_menu_remaining, it)
                 }
             }
@@ -215,8 +215,28 @@ fun CometAccessGate(
             }
 
             else -> {
+                val reminder = uiState.expiryReminder
+                val milestone = reminder.activeMilestone
+                val defaultRenewalNote = stringResource(R.string.expiry_renewal_note_default)
                 CompositionLocalProvider(LocalCometAccessUi provides bridge) {
-                    content()
+                    if (reminder.shouldShowBanner && milestone != null && uiState.userAccess?.accessExpiresAt != null) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            AccessExpiryBanner(
+                                milestone = milestone,
+                                expiresAt = uiState.userAccess?.accessExpiresAt,
+                                effectiveNowMs = uiState.effectiveNowMs,
+                                renewalRequested = reminder.renewalAlreadyRequested,
+                                isSubmitting = uiState.isSubmittingNote,
+                                onRequestRenewal = { vm.requestRenewal(defaultRenewalNote) },
+                                onDismiss = vm::dismissExpiryBanner,
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                content()
+                            }
+                        }
+                    } else {
+                        content()
+                    }
                 }
             }
         }

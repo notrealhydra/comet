@@ -23,14 +23,18 @@ data class AccessGateUiState(
     val isDeveloperAdmin: Boolean = false,
     val kickedByOtherDeviceName: String? = null,
     val nowMs: Long = System.currentTimeMillis(),
+    val serverOffsetMs: Long = 0L,
+    val expiryReminder: ExpiryReminderEvaluation = ExpiryReminderEvaluation(),
     val actionFeedback: String? = null,
     val isSubmittingNote: Boolean = false,
 ) {
+    val effectiveNowMs: Long get() = AccessExpiryClock.effectiveNowMs(nowMs, serverOffsetMs)
+
     val isUnlocked: Boolean
         get() {
             if (isDeveloperAdmin) return true
             if (!paywallConfig.paywallEnabled) return true
-            return userAccess?.isActiveApproved(nowMs) == true
+            return userAccess?.isActiveApproved(effectiveNowMs) == true
         }
 }
 
@@ -50,6 +54,7 @@ class AccessGateViewModel(
     private val localDeviceId: String = DeviceIdentity.getDeviceId(appContext)
     private val localDeviceName: String = DeviceIdentity.getDeviceName()
     private val localSessionId: String = DeviceIdentity.getOrCreateSessionId(appContext)
+    private val reminderStore: AccessExpiryReminderStore = AccessExpiryReminderStore.create(appContext)
 
     private var sessionClaimed: Boolean = false
 
@@ -62,9 +67,53 @@ class AccessGateViewModel(
         viewModelScope.launch {
             while (isActive) {
                 delay(30_000L)
-                _uiState.update { it.copy(nowMs = System.currentTimeMillis()) }
+                _uiState.update { state ->
+                    val nextNow = System.currentTimeMillis()
+                    val eval = evaluateExpiry(state.userAccess, state.isDeveloperAdmin, nextNow, state.serverOffsetMs)
+                    state.copy(nowMs = nextNow, expiryReminder = eval)
+                }
             }
         }
+    }
+
+    private fun evaluateExpiry(
+        access: UserAccess?,
+        isDeveloperAdmin: Boolean,
+        deviceNowMs: Long,
+        serverOffsetMs: Long,
+    ): ExpiryReminderEvaluation {
+        val effectiveNow = AccessExpiryClock.effectiveNowMs(deviceNowMs, serverOffsetMs)
+        val expMs = access?.accessExpiresAt?.toDate()?.time
+        val notified = if (expMs != null) reminderStore.getNotified(user.uid, expMs) else emptySet()
+        val dismissed = if (expMs != null) reminderStore.getDismissed(user.uid, expMs) else emptySet()
+        val eval = AccessExpiryReminderLogic.evaluate(
+            access = access,
+            isDeveloperAdmin = isDeveloperAdmin,
+            effectiveNowMs = effectiveNow,
+            notifiedMilestonesForExpiry = notified,
+            dismissedMilestonesForExpiry = dismissed,
+        )
+        if (eval.shouldCancelNotification) {
+            AccessExpiryNotifier.cancel(appContext)
+        } else if (eval.shouldNotify && eval.activeMilestone != null && expMs != null) {
+            AccessExpiryNotifier.postReminder(appContext, access.accessExpiresAt, effectiveNow)
+            reminderStore.markNotified(user.uid, expMs, eval.activeMilestone)
+        }
+        return eval
+    }
+
+    fun dismissExpiryBanner() {
+        val current = _uiState.value.expiryReminder
+        val milestone = current.activeMilestone ?: return
+        val expMs = current.expiresAtMs ?: return
+        reminderStore.markDismissed(user.uid, expMs, milestone)
+        _uiState.update { state ->
+            state.copy(expiryReminder = state.expiryReminder.copy(shouldShowBanner = false))
+        }
+    }
+
+    fun requestRenewal(note: String) {
+        submitRequestNote(note)
     }
 
     fun retry() {
@@ -94,14 +143,16 @@ class AccessGateViewModel(
         }
 
         viewModelScope.launch {
-            repository.observeOwnAccess(uid)
+            repository.observeOwnAccessWithSource(uid)
                 .catch { cause ->
                     val unwrapped = unwrapFirestoreException(cause)
                     if (cause is CancellationException && unwrapped == null) throw cause
                     val msg = handleFirestoreError(unwrapped ?: cause, FirestoreOperationType.GET, "user_access/$uid")
                     _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
                 }
-                .collect { access ->
+                .collect { snap ->
+                    val access = snap.access
+                    val deviceNow = System.currentTimeMillis()
                     val kickedName = if (
                         sessionClaimed &&
                         access != null &&
@@ -113,13 +164,21 @@ class AccessGateViewModel(
                     } else {
                         null
                     }
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val nextOffset = if (snap.serverTimestampMs != null) {
+                            AccessExpiryClock.computeServerOffsetMs(snap.serverTimestampMs, deviceNow)
+                        } else {
+                            state.serverOffsetMs
+                        }
+                        val eval = evaluateExpiry(access, state.isDeveloperAdmin, deviceNow, nextOffset)
+                        state.copy(
                             isLoading = false,
                             errorMessage = null,
                             userAccess = access,
                             kickedByOtherDeviceName = kickedName,
-                            nowMs = System.currentTimeMillis(),
+                            nowMs = deviceNow,
+                            serverOffsetMs = nextOffset,
+                            expiryReminder = eval,
                         )
                     }
                 }
@@ -146,7 +205,10 @@ class AccessGateViewModel(
                 }
                 .collect { hasAdminDoc ->
                     val isAdmin = repository.isPrimaryDeveloper(user) || hasAdminDoc
-                    _uiState.update { it.copy(isDeveloperAdmin = isAdmin) }
+                    _uiState.update { state ->
+                        val eval = evaluateExpiry(state.userAccess, isAdmin, state.nowMs, state.serverOffsetMs)
+                        state.copy(isDeveloperAdmin = isAdmin, expiryReminder = eval)
+                    }
                 }
         }
     }

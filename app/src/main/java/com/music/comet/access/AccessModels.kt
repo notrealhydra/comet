@@ -56,10 +56,13 @@ data class UserAccess(
     fun isActiveApproved(nowMs: Long = System.currentTimeMillis()): Boolean =
         status == AccessStatus.APPROVED && !isExpired(nowMs)
 
-    fun isExpiringSoon(nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun isExpiringSoon(
+        nowMs: Long = System.currentTimeMillis(),
+        withinDays: Long = 7L,
+    ): Boolean {
         if (!isActiveApproved(nowMs)) return false
         val exp = accessExpiresAt?.toDate()?.time ?: return false
-        return exp - nowMs <= TimeUnit.DAYS.toMillis(3)
+        return exp - nowMs <= TimeUnit.DAYS.toMillis(withinDays)
     }
 }
 

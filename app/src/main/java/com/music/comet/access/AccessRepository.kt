@@ -45,12 +45,35 @@ class AccessRepository(private val db: FirebaseFirestore) {
             user.email.equals(PRIMARY_DEVELOPER_EMAIL, ignoreCase = true) &&
             user.isEmailVerified
 
-    fun observeOwnAccess(uid: String): Flow<UserAccess?> {
+    fun observeOwnAccess(uid: String): Flow<UserAccess?> =
+        observeOwnAccessWithSource(uid).map { it.access }
+
+    data class AccessSnapshotResult(
+        val access: UserAccess?,
+        val serverTimestampMs: Long?,
+        val fromCache: Boolean,
+    )
+
+    fun observeOwnAccessWithSource(uid: String): Flow<AccessSnapshotResult> {
         require(uid.isNotBlank()) { "uid must not be blank" }
         return db.collection(COL_USER_ACCESS)
             .document(uid)
             .snapshots()
-            .map { snap -> snap.toUserAccessOrNull() }
+            .map { snap ->
+                val access = snap.toUserAccessOrNull()
+                // Only trust timestamps from server-confirmed snapshots to calibrate clock skew.
+                val serverTs = if (!snap.metadata.isFromCache && !snap.metadata.hasPendingWrites()) {
+                    snap.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.PREVIOUS)?.toDate()?.time
+                        ?: snap.getTimestamp("deviceBoundAt", DocumentSnapshot.ServerTimestampBehavior.PREVIOUS)?.toDate()?.time
+                } else {
+                    null
+                }
+                AccessSnapshotResult(
+                    access = access,
+                    serverTimestampMs = serverTs,
+                    fromCache = snap.metadata.isFromCache,
+                )
+            }
     }
 
     fun observePaywallConfig(): Flow<PaywallConfig> =
