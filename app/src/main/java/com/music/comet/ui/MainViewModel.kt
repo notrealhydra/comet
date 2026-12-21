@@ -2287,7 +2287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             SearchSource.LIBRARY -> {
                 searchSubmitted = false
-                if (_librarySongs.value == null) loadLibrarySongs()
+                if (_librarySongs.value !is UiState.Success) loadLibrarySongs()
                 _searchScrollReset.value += 1
             }
         }
