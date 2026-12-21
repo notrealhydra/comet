@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="collab_playlists_title">Collaborative playlists</string>
+    <string name="collab_playlists_subtitle">Create shared playlists, invite friends by code or link, and edit live together.</string>
+    <string name="collab_create_button">New shared playlist</string>
+    <string name="collab_join_button">Join with code</string>
+    <string name="collab_playlist_name_label">Playlist name</string>
+    <string name="collab_invite_code_label">Invite code</string>
+    <string name="collab_invite_code_hint">8-character code or invite link</string>
+    <string name="collab_invite_share_text">Join my collaborative Comet playlist “%1$s” with code %2$s or link: %3$s</string>
+    <string name="collab_invite_revoked">Invite revoked</string>
+    <string name="collab_invite_revoke">Revoke invite</string>
+    <string name="collab_invite_new">New invite code</string>
+    <string name="collab_invite_copy">Copy code</string>
+    <string name="collab_invite_share">Share link</string>
+    <string name="collab_members_title">Members (%1$d)</string>
+    <string name="collab_owner_badge">Owner</string>
+    <string name="collab_remove_member">Remove</string>
+    <string name="collab_leave_playlist">Leave playlist</string>
+    <string name="collab_delete_playlist">Delete playlist</string>
+    <string name="collab_delete_confirm">Delete this shared playlist for all members?</string>
+    <string name="collab_added_by">Added by %1$s</string>
+    <string name="collab_move_up">Move up</string>
+    <string name="collab_move_down">Move down</string>
+    <string name="collab_remove_song">Remove song</string>
+    <string name="collab_add_song_button">Add song</string>
+    <string name="collab_add_current_song">Add currently playing</string>
+    <string name="collab_empty_playlists">No collaborative playlists yet.</string>
+    <string name="collab_empty_songs">No songs yet. Add a song to get started.</string>
+    <string name="collab_error_invalid_code">Enter a valid invite code or link.</string>
+    <string name="collab_error_invite_unavailable">This invite code is invalid or has been revoked.</string>
+    <string name="collab_error_access_required">Active Comet access is required for collaborative playlists.</string>
+    <string name="collab_error_generic">Something went wrong. Changes will sync when back online.</string>
+    <string name="collab_offline_hint">Edits sync live and queue automatically when offline.</string>
+    <string name="collab_create_action">Create</string>
+    <string name="collab_join_action">Join</string>
+    <string name="collab_play_all">Play all</string>
+    <string name="collab_copied">Invite code copied</string>
+    <string name="collab_song_count">%1$d songs</string>
+    <string name="collab_add_to_shared">Add to shared playlist</string>
+    <string name="collab_song_added">Added to %1$s</string>
+</resources>

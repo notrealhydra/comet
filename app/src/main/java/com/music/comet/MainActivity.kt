@@ -439,6 +439,8 @@ class MainActivity : AppCompatActivity() {
         MusicLink.consume(intent)
         // Likewise for a Listen Together party invite link — see [JamInviteLink].
         JamInviteLink.consume(intent)
+        // Likewise for a collaborative playlist invite link — see [CollabInviteLink].
+        com.music.comet.collab.CollabInviteLink.consume(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -553,6 +555,7 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         MusicLink.consume(intent)
         JamInviteLink.consume(intent)
+        com.music.comet.collab.CollabInviteLink.consume(intent)
     }
 }
 
@@ -801,6 +804,15 @@ private fun CometApp(
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    var showCollabPlaylists by remember { mutableStateOf(false) }
+    var collabInitialInviteCode by remember { mutableStateOf<String?>(null) }
+    val pendingCollabCode by com.music.comet.collab.CollabInviteLink.pendingCode.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingCollabCode) {
+        val code = pendingCollabCode ?: return@LaunchedEffect
+        collabInitialInviteCode = code
+        showCollabPlaylists = true
+        com.music.comet.collab.CollabInviteLink.handled()
+    }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -3746,6 +3758,11 @@ private fun CometApp(
                                         },
                                     ),
                                     LibraryQuickAction(
+                                        label = stringResource(R.string.collab_playlists_title),
+                                        icon = Icons.Rounded.Groups,
+                                        onClick = { showCollabPlaylists = true },
+                                    ),
+                                    LibraryQuickAction(
                                         label = stringResource(R.string.history),
                                         icon = Icons.Rounded.History,
                                         onClick = {
@@ -4998,6 +5015,20 @@ private fun CometApp(
         val combinedPickerPlaylists = remember(localPickerChoices, playlists, signedIn) {
             if (signedIn) localPickerChoices + playlists else localPickerChoices
         }
+        if (showCollabPlaylists) {
+            com.music.comet.collab.CollabPlaylistsSheet(
+                onDismiss = {
+                    showCollabPlaylists = false
+                    collabInitialInviteCode = null
+                },
+                onPlaySongs = { songs, index, title ->
+                    playFrom(songs, index, QueueSource(title, PlaybackSourceType.PLAYLIST))
+                },
+                currentSong = player.song,
+                initialInviteCode = collabInitialInviteCode,
+            )
+        }
+
         if (playlistTarget != null || creatingPlaylist) {
             val target = playlistTarget
             val dismiss = {

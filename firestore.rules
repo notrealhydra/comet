@@ -1,4 +1,62 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Existing Collections (preserved intact):
+// - /user_access/{userId}
+// - /preapproved_invites/{inviteEmail}
+// - /app_config/{configId} (configId == 'paywall')
+// - /admins/{adminUid}
+//
+// Collection: collab_playlists
+// Document ID: playlistId (^[a-zA-Z0-9_\-]{1,128}$)
+// Fields:
+//   - id: string (required, matches playlistId, immutable)
+//   - title: string (required, 1..120 chars)
+//   - ownerId: string (required, 1..128 chars, == auth.uid on create, immutable)
+//   - ownerName: string (required, 1..80 chars)
+//   - memberIds: list<string> (required, 1..50 unique entries, includes ownerId)
+//   - memberNames: map<string, string> (required, size <= 50, values 1..80 chars on write)
+//   - inviteCode: string (optional, 6..16 uppercase alphanumeric ^[A-Z0-9]+$)
+//   - inviteEnabled: bool (required)
+//   - lastJoinCode: string (optional, 6..16 uppercase alphanumeric, self-join proof only)
+//   - createdAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+//
+// Subcollection: collab_playlists/{playlistId}/items
+// Document ID: itemId (^[a-zA-Z0-9_\-]{1,128}$)
+// Fields:
+//   - videoId: string (required, 1..128 chars)
+//   - title: string (required, 1..200 chars)
+//   - artist: string (required, 0..200 chars)
+//   - thumbnailUrl: string (optional, <= 500 chars, empty or http(s)://)
+//   - durationText: string (optional, <= 30 chars)
+//   - isVideo: bool (optional)
+//   - addedByUid: string (required, 1..128 chars, == auth.uid on create, immutable)
+//   - addedByName: string (required, 1..80 chars)
+//   - sortKey: string (required, 1..64 chars)
+//   - addedAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+//
+// Collection: collab_playlist_invites
+// Document ID: inviteCode (^[A-Z0-9]{6,16}$)
+// Fields:
+//   - code: string (required, matches inviteCode, immutable)
+//   - playlistId: string (required, valid id, immutable)
+//   - playlistTitle: string (required, 1..120 chars)
+//   - ownerId: string (required, 1..128 chars, == auth.uid on create, immutable)
+//   - active: bool (required)
+//   - createdAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+//
+// Collection: rate_limits
+// Document ID: limitId
+// Access: Server-only (Admin SDK / Cloud Functions). Denied to all clients.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -53,6 +111,40 @@ service cloud.firestore {
          request.auth.token.email_verified == true) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    function hasApprovedUserAccessDoc() {
+      let accessPath = /databases/$(database)/documents/user_access/$(request.auth.uid);
+      let accessData = get(accessPath).data;
+      return exists(accessPath) &&
+             accessData.accessStatus == 'approved' &&
+             (!('accessExpiresAt' in accessData) ||
+              (accessData.accessExpiresAt is timestamp && accessData.accessExpiresAt > request.time));
+    }
+
+    function hasActiveAppAccess() {
+      return isSignedIn() && (isAdmin() || hasApprovedUserAccessDoc());
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidMemberDisplayName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 80;
+    }
+
+    function isCollabMember(playlistId) {
+      let playlistPath = /databases/$(database)/documents/collab_playlists/$(playlistId);
+      let playlistData = get(playlistPath).data;
+      return exists(playlistPath) &&
+             request.auth.uid in playlistData.memberIds;
+    }
+
+    function isCollabPlaylistOwnerAfter(playlistId) {
+      let playlistPath = /databases/$(database)/documents/collab_playlists/$(playlistId);
+      return existsAfter(playlistPath) &&
+             getAfter(playlistPath).data.ownerId == request.auth.uid;
     }
 
     // ---- Validation Blueprints ----
@@ -132,6 +224,139 @@ service cloud.firestore {
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
              data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
              data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCollabPlaylist(data, playlistId) {
+      return data.keys().hasAll([
+               'id', 'title', 'ownerId', 'ownerName', 'memberIds',
+               'memberNames', 'inviteEnabled', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'title', 'ownerId', 'ownerName', 'memberIds',
+               'memberNames', 'inviteCode', 'inviteEnabled', 'lastJoinCode',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == playlistId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+             data.memberIds is list &&
+             data.memberIds.size() >= 1 &&
+             data.memberIds.size() <= 50 &&
+             data.memberIds.toSet().size() == data.memberIds.size() &&
+             data.ownerId in data.memberIds &&
+             data.memberNames is map && data.memberNames.size() <= 50 &&
+             (!('inviteCode' in data) || isValidInviteCode(data.inviteCode)) &&
+             data.inviteEnabled is bool &&
+             (!('lastJoinCode' in data) || isValidInviteCode(data.lastJoinCode)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isCollabOwnerNameDiffValid(newData, oldData) {
+      let nameDiff = newData.memberNames.diff(oldData.memberNames);
+      return nameDiff.addedKeys().hasOnly([request.auth.uid]) &&
+             nameDiff.changedKeys().hasOnly([request.auth.uid]) &&
+             (!(request.auth.uid in newData.memberNames) ||
+              isValidMemberDisplayName(newData.memberNames[request.auth.uid]));
+    }
+
+    function hasActiveCollabInvite(inviteCode, playlistId, ownerId) {
+      let invitePath = /databases/$(database)/documents/collab_playlist_invites/$(inviteCode);
+      let inviteData = get(invitePath).data;
+      return exists(invitePath) &&
+             inviteData.active == true &&
+             inviteData.playlistId == playlistId &&
+             inviteData.ownerId == ownerId;
+    }
+
+    function isCollabOwnerUpdate(newData, oldData) {
+      return request.auth.uid == oldData.ownerId &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'title', 'ownerName', 'memberIds', 'memberNames',
+               'inviteCode', 'inviteEnabled', 'updatedAt'
+             ]) &&
+             newData.memberIds.size() <= oldData.memberIds.size() &&
+             oldData.memberIds.hasAll(newData.memberIds) &&
+             isCollabOwnerNameDiffValid(newData, oldData);
+    }
+
+    function isCollabSelfJoin(playlistId, newData, oldData) {
+      return !(request.auth.uid in oldData.memberIds) &&
+             oldData.inviteEnabled == true &&
+             ('inviteCode' in oldData) &&
+             isValidInviteCode(oldData.inviteCode) &&
+             ('lastJoinCode' in newData) &&
+             newData.lastJoinCode is string &&
+             newData.lastJoinCode == oldData.inviteCode &&
+             hasActiveCollabInvite(newData.lastJoinCode, playlistId, oldData.ownerId) &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberIds', 'memberNames', 'lastJoinCode', 'updatedAt'
+             ]) &&
+             newData.memberIds.hasAll(oldData.memberIds) &&
+             newData.memberIds.size() == oldData.memberIds.size() + 1 &&
+             request.auth.uid in newData.memberIds &&
+             newData.memberNames.diff(oldData.memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+             (request.auth.uid in newData.memberNames) &&
+             isValidMemberDisplayName(newData.memberNames[request.auth.uid]);
+    }
+
+    function isCollabMemberLeave(newData, oldData) {
+      return (request.auth.uid in oldData.memberIds) &&
+             request.auth.uid != oldData.ownerId &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberIds', 'memberNames', 'updatedAt'
+             ]) &&
+             oldData.memberIds.hasAll(newData.memberIds) &&
+             newData.memberIds.size() == oldData.memberIds.size() - 1 &&
+             !(request.auth.uid in newData.memberIds) &&
+             newData.memberNames.diff(oldData.memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+             !(request.auth.uid in newData.memberNames);
+    }
+
+    function isValidCollabItem(data) {
+      return data.keys().hasAll([
+               'videoId', 'title', 'artist', 'addedByUid',
+               'addedByName', 'sortKey', 'addedAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'videoId', 'title', 'artist', 'thumbnailUrl', 'durationText',
+               'isVideo', 'addedByUid', 'addedByName', 'sortKey', 'addedAt', 'updatedAt'
+             ]) &&
+             data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.artist is string && data.artist.size() <= 200 &&
+             (!('thumbnailUrl' in data) ||
+              (data.thumbnailUrl is string &&
+               data.thumbnailUrl.size() <= 500 &&
+               (data.thumbnailUrl.size() == 0 || data.thumbnailUrl.matches('^https?://.*')))) &&
+             (!('durationText' in data) ||
+              (data.durationText is string && data.durationText.size() <= 30)) &&
+             (!('isVideo' in data) || data.isVideo is bool) &&
+             data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+             data.addedByName is string && data.addedByName.size() >= 1 && data.addedByName.size() <= 80 &&
+             data.sortKey is string && data.sortKey.size() >= 1 && data.sortKey.size() <= 64 &&
+             data.addedAt is timestamp && data.addedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCollabInvite(data, inviteCode) {
+      return isValidInviteCode(inviteCode) &&
+             data.keys().hasAll([
+               'code', 'playlistId', 'playlistTitle', 'ownerId',
+               'active', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'code', 'playlistId', 'playlistTitle', 'ownerId',
+               'active', 'createdAt', 'updatedAt'
+             ]) &&
+             data.code is string && data.code == inviteCode &&
+             isValidId(data.playlistId) &&
+             data.playlistTitle is string && data.playlistTitle.size() >= 1 && data.playlistTitle.size() <= 120 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
     // ---- Per-User Timed Access Entitlements & Active Single-Device Session ----
@@ -285,6 +510,129 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isSignedIn() && isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    // ---- Collaborative Playlists ----
+    match /collab_playlists/{playlistId} {
+      // Only active app users who are members can read or query playlists
+      allow get: if isSignedIn() &&
+                    isValidId(playlistId) &&
+                    hasActiveAppAccess() &&
+                    (request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() &&
+                     hasActiveAppAccess() &&
+                     (request.auth.uid in existing().memberIds);
+
+      // Creator starts as sole member and owner; lastJoinCode cannot be forged on create
+      allow create: if isSignedIn() &&
+                       isValidId(playlistId) &&
+                       hasActiveAppAccess() &&
+                       isValidCollabPlaylist(incoming(), playlistId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().id == playlistId &&
+                       incoming().memberIds == [request.auth.uid] &&
+                       !('lastJoinCode' in incoming()) &&
+                       (request.auth.uid in incoming().memberNames) &&
+                       incoming().memberNames.keys().hasOnly([request.auth.uid]) &&
+                       isValidMemberDisplayName(incoming().memberNames[request.auth.uid]);
+
+      // Update allows exactly 3 actions: owner edit/member removal, invite self-join, or voluntary leave
+      allow update: if isSignedIn() &&
+                       isValidId(playlistId) &&
+                       hasActiveAppAccess() &&
+                       isValidCollabPlaylist(incoming(), playlistId) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().ownerId in incoming().memberIds) &&
+                       (
+                         isCollabOwnerUpdate(incoming(), existing()) ||
+                         isCollabSelfJoin(playlistId, incoming(), existing()) ||
+                         isCollabMemberLeave(incoming(), existing())
+                       );
+
+      // Only the playlist owner with active app access can delete the playlist
+      allow delete: if isSignedIn() &&
+                       isValidId(playlistId) &&
+                       hasActiveAppAccess() &&
+                       request.auth.uid == existing().ownerId;
+
+      // ---- Collaborative Playlist Items ----
+      match /items/{itemId} {
+        allow get: if isSignedIn() &&
+                      isValidId(playlistId) &&
+                      isValidId(itemId) &&
+                      hasActiveAppAccess() &&
+                      isCollabMember(playlistId);
+        allow list: if isSignedIn() &&
+                       isValidId(playlistId) &&
+                       hasActiveAppAccess() &&
+                       isCollabMember(playlistId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(playlistId) &&
+                         isValidId(itemId) &&
+                         hasActiveAppAccess() &&
+                         isCollabMember(playlistId) &&
+                         isValidCollabItem(incoming()) &&
+                         incoming().addedByUid == request.auth.uid;
+
+        // Members may only reorder items (sortKey and updatedAt)
+        allow update: if isSignedIn() &&
+                         isValidId(playlistId) &&
+                         isValidId(itemId) &&
+                         hasActiveAppAccess() &&
+                         isCollabMember(playlistId) &&
+                         isValidCollabItem(incoming()) &&
+                         incoming().addedByUid == existing().addedByUid &&
+                         incoming().addedAt == existing().addedAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['sortKey', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(playlistId) &&
+                         isValidId(itemId) &&
+                         hasActiveAppAccess() &&
+                         isCollabMember(playlistId);
+      }
+    }
+
+    // ---- Collaborative Playlist Invite Codes (lookup by exact code only) ----
+    match /collab_playlist_invites/{inviteCode} {
+      allow get: if isSignedIn() &&
+                    hasActiveAppAccess() &&
+                    isValidInviteCode(inviteCode);
+      allow list: if false;
+
+      // Supports standalone create and atomic batch create alongside the playlist doc
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       hasActiveAppAccess() &&
+                       isValidCollabInvite(incoming(), inviteCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       isCollabPlaylistOwnerAfter(incoming().playlistId);
+
+      allow update: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       hasActiveAppAccess() &&
+                       isValidCollabInvite(incoming(), inviteCode) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().code == existing().code &&
+                       incoming().playlistId == existing().playlistId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'active', 'playlistTitle', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       hasActiveAppAccess() &&
+                       existing().ownerId == request.auth.uid;
+    }
+
+    // ---- Server-Only Rate Limits (Cloud Functions / Admin SDK only) ----
+    match /rate_limits/{limitId} {
+      allow read, write: if false;
     }
   }
 }
