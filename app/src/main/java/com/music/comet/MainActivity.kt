@@ -3469,7 +3469,6 @@ private fun CometApp(
                                         contentPadding = listPadding,
                                     )
                                 } ?: run {
-                                var showSongRecognition by remember { mutableStateOf(false) }
                                 val voiceSearch = com.music.comet.voice.rememberVoiceSearchController(
                                     onQueryRecognized = { spoken -> viewModel.searchOnCurrentSource(spoken) },
                                 )
@@ -3642,16 +3641,10 @@ private fun CometApp(
                                 onExploreRetry = viewModel::loadExplore,
                                 showTitle = true,
                                 fieldTrailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        com.music.comet.voice.VoiceSearchMicButton(
-                                            state = voiceSearch.state,
-                                            onClick = voiceSearch.onToggle,
-                                        )
-                                        Spacer(Modifier.width(2.dp))
-                                        com.music.comet.recognition.RecogniseSongButton(
-                                            onClick = { showSongRecognition = true },
-                                        )
-                                    }
+                                    com.music.comet.voice.VoiceSearchMicButton(
+                                        state = voiceSearch.state,
+                                        onClick = voiceSearch.onToggle,
+                                    )
                                 },
                                 belowFieldBanner = {
                                     com.music.comet.voice.VoiceSearchStatusBanner(
@@ -3662,18 +3655,6 @@ private fun CometApp(
                                     )
                                 },
                             )
-                                if (showSongRecognition) {
-                                    com.music.comet.recognition.SongRecognitionSheet(
-                                        onDismiss = { showSongRecognition = false },
-                                        onPlaySong = { song ->
-                                            playSong(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
-                                        },
-                                        onAddSongToPlaylist = { song ->
-                                            if (signedIn) viewModel.loadPlaylists()
-                                            playlistTarget = song
-                                        },
-                                    )
-                                }
                             }
                             }
                             else -> LibraryScreen(

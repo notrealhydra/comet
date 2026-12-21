@@ -167,7 +167,6 @@ android {
     buildConfigField("String", "LASTFM_API_KEY", "\"\"")
     buildConfigField("String", "LASTFM_SECRET", "\"\"")
     buildConfigField("String", "LISTEN_TOGETHER_SERVER", "\"https://bitchord-listen-together.onrender.com\"")
-    buildConfigField("String", "SONG_RECOGNITION_PROXY_URL", "\"\"")
     buildConfigField("String", "UPDATE_APK_PREFIX", "\"Comet-\"")
     buildConfigField("int", "CI_BUILD_NUMBER", "$ciBuildNumber")
   }
