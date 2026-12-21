@@ -5003,7 +5003,7 @@ private fun CometApp(
                     collabInitialInviteCode = null
                 },
                 onPlaySongs = { songs, index, title ->
-                    playFrom(songs, index, QueueSource(title, PlaybackSourceType.PLAYLIST))
+                    playFrom(songs, index, QueueSource(title, PlaybackSourceType.BROWSE))
                 },
                 currentSong = player.song,
                 initialInviteCode = collabInitialInviteCode,
