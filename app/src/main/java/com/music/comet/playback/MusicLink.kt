@@ -4,6 +4,7 @@ import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import com.music.comet.voice.VoiceSearchLogic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,7 +85,12 @@ object MusicLink {
             // point of the Resume case: "play music" names nothing, and the
             // useful answer is to carry on with what was already on.
             MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
-                val query = intent.getStringExtra(SearchManager.QUERY).orEmpty().trim()
+                val query = VoiceSearchLogic.extractPlayFromSearchQuery(
+                    rawQuery = intent.getStringExtra(SearchManager.QUERY),
+                    mediaTitle = intent.getStringExtra(MediaStore.EXTRA_MEDIA_TITLE),
+                    mediaArtist = intent.getStringExtra(MediaStore.EXTRA_MEDIA_ARTIST),
+                    mediaAlbum = intent.getStringExtra(MediaStore.EXTRA_MEDIA_ALBUM),
+                )
                 if (query.isEmpty()) LinkRequest.Resume else LinkRequest.Search(query, play = true)
             }
             else -> null

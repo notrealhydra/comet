@@ -2269,6 +2269,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runSearch()
     }
 
+    /** Runs [term] against whichever search source is currently selected. */
+    fun searchOnCurrentSource(term: String) {
+        val clean = term.trim()
+        if (clean.isEmpty()) return
+        _query.value = clean
+        _suggestions.value = emptyList()
+        _typeaheadResults.value = emptyList()
+        when (_searchSource.value) {
+            SearchSource.YOUTUBE -> {
+                searchSubmitted = true
+                runSearch(refresh = true)
+            }
+            SearchSource.ADDONS -> {
+                searchSubmitted = true
+                runAddonSearch(clean)
+            }
+            SearchSource.LIBRARY -> {
+                searchSubmitted = false
+                if (_librarySongs.value == null) loadLibrarySongs()
+                _searchScrollReset.value += 1
+            }
+        }
+    }
+
     fun removeSearch(id: String) = SearchHistory.remove(id)
 
     fun clearSearchHistory() = SearchHistory.clear()

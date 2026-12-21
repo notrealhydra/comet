@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_search_button">Voice search</string>
+    <string name="voice_search_listening">Listening…</string>
+    <string name="voice_search_cancel">Cancel</string>
+    <string name="voice_search_retry">Try again</string>
+    <string name="voice_search_result">Searching for “%1$s”</string>
+    <string name="voice_search_error_permission">Microphone permission is needed for voice search.</string>
+    <string name="voice_search_error_unavailable">No speech recognition service is available on this device.</string>
+    <string name="voice_search_error_network">No network connection for voice search. Try again.</string>
+    <string name="voice_search_error_no_speech">No speech heard. Tap to try again.</string>
+    <string name="voice_search_error_generic">Could not recognize speech. Try again.</string>
+</resources>

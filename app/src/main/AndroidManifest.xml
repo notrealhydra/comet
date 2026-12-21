@@ -47,6 +47,8 @@
 
     <!-- Reading local audio files across the device -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Voice search and song recognition; requested only when first tapped. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -60,9 +62,12 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- Android Auto's car-connection provider: whether the phone is in a car. See PlaybackService.inCar. -->
+    <!-- Android Auto's car-connection provider and speech recognition service lookup (API 30+). -->
     <queries>
         <provider android:authorities="androidx.car.app.connection" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <application

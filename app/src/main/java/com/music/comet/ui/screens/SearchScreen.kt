@@ -184,6 +184,10 @@ fun SearchScreen(
     onExploreRetry: (() -> Unit)? = null,
     /** Bold "Search" heading aligned in the top bar band. */
     showTitle: Boolean = true,
+    /** Optional trailing controls inside the search field (e.g., mic & song recognition buttons). */
+    fieldTrailingContent: (@Composable () -> Unit)? = null,
+    /** Optional banner rendered immediately beneath the search field. */
+    belowFieldBanner: (@Composable () -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -272,8 +276,14 @@ fun SearchScreen(
                     } else {
                         stringResource(Res.string.search_hint)
                     },
+                    trailingContent = fieldTrailingContent,
                     modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp),
                 )
+                if (belowFieldBanner != null) {
+                    Box(Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp)) {
+                        belowFieldBanner()
+                    }
+                }
             }
             if (sourceSwitcher != null) {
                 AnimatedVisibility(

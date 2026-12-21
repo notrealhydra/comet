@@ -61,6 +61,7 @@ fun SearchField(
     focusRequester: FocusRequester = remember { FocusRequester() },
     /** What the empty field says it is for — the one part that changes per screen. */
     placeholder: String = stringResource(Res.string.search_hint),
+    trailingContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
@@ -155,6 +156,10 @@ fun SearchField(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+        if (trailingContent != null) {
+            Spacer(Modifier.width(4.dp))
+            trailingContent()
         }
     }
 }

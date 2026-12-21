@@ -1887,11 +1887,16 @@ private fun CometApp(
                 viewModel.openDetail(request.browseId, title = "")
             }
             is LinkRequest.Search -> {
-                val songs = if (!request.play) null else {
+                val results = if (!request.play) null else {
                     YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
-                        ?.filterIsInstance<SearchResult.Track>()
                 }
-                val top = songs?.firstOrNull()?.song
+                val top = results?.firstNotNullOfOrNull { row ->
+                    when (row) {
+                        is SearchResult.TopTrack -> row.song
+                        is SearchResult.Track -> row.song
+                        is SearchResult.Browse -> null
+                    }
+                }
                 if (top != null) {
                     playSong(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
                 } else {
@@ -3451,7 +3456,11 @@ private fun CometApp(
                                         onRetry = { viewModel.openMoodGenre(it) },
                                         contentPadding = listPadding,
                                     )
-                                } ?: SearchScreen(
+                                } ?: run {
+                                val voiceSearch = com.music.comet.voice.rememberVoiceSearchController(
+                                    onQueryRecognized = { spoken -> viewModel.searchOnCurrentSource(spoken) },
+                                )
+                                SearchScreen(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 filter = filter,
@@ -3619,7 +3628,22 @@ private fun CometApp(
                                 onCategoryClick = viewModel::openMoodGenre,
                                 onExploreRetry = viewModel::loadExplore,
                                 showTitle = true,
+                                fieldTrailingContent = {
+                                    com.music.comet.voice.VoiceSearchMicButton(
+                                        state = voiceSearch.state,
+                                        onClick = voiceSearch.onToggle,
+                                    )
+                                },
+                                belowFieldBanner = {
+                                    com.music.comet.voice.VoiceSearchStatusBanner(
+                                        state = voiceSearch.state,
+                                        onCancel = voiceSearch.onCancel,
+                                        onRetry = voiceSearch.onToggle,
+                                        onDismiss = voiceSearch.onDismiss,
+                                    )
+                                },
                             )
+                            }
                             }
                             else -> LibraryScreen(
                                 signedIn = signedIn,
